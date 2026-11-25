@@ -14,7 +14,7 @@ System-layer template files used by the binary and the modes. Put user customiza
 
 [Jake's Resume](https://github.com/jakegut/resume) (MIT), compiled by `pdflatex`.
 `internal/fill` substitutes the `{{...}}` placeholder tokens and writes
-`source.tex` next to the PDF, so a manual tweak plus a re-render is still one
+`Denys-Skira-CV.tex` next to the PDF, so a manual tweak plus a re-render is still one
 command.
 
 **Design:** Latin Modern, single-column, ruled small-caps section headings.

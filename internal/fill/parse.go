@@ -1,4 +1,4 @@
-// Package fill merges the model's tailored JSON with cv.md into source.tex.
+// Package fill merges the model's tailored JSON with cv.md into Denys-Skira-CV.tex.
 //
 // cv.md is the source of truth for the *structure* — which employers exist, in
 // what order, with what dates. The model supplies bullets per employer and may

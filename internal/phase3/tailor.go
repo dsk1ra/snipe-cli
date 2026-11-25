@@ -171,7 +171,7 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 }
 
 // compile fills the template from content and walks the density ladder, leaving
-// the PDF and its source.tex in dir. extra are spellings accepted by hand, on
+// the PDF and its Denys-Skira-CV.tex in dir. extra are spellings accepted by hand, on
 // top of the aliases in config/skills.yml.
 func (t *Tailor) compile(ctx context.Context, dir string, content fill.Content, jd, role, tpl string, extra []string) (Fit, string, error) {
 	name := strings.ReplaceAll(strings.TrimSpace(t.Cfg.Candidate.FullName), " ", "-")
@@ -191,7 +191,7 @@ func (t *Tailor) compile(ctx context.Context, dir string, content fill.Content, 
 	if err != nil {
 		return Fit{}, "", err
 	}
-	return fit, pdfPath, state.WriteAtomic(filepath.Join(dir, "source.tex"), []byte(fit.Tex))
+	return fit, pdfPath, state.WriteAtomic(filepath.Join(dir, "Denys-Skira-CV.tex"), []byte(fit.Tex))
 }
 
 type selectInput struct {

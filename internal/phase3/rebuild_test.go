@@ -74,7 +74,7 @@ func TestRebuildPrintsOnlyWhatWasAccepted(t *testing.T) {
 	suggest.Save(dir, items)
 
 	tex := func() string {
-		b, _ := os.ReadFile(filepath.Join(dir, "source.tex"))
+		b, _ := os.ReadFile(filepath.Join(dir, "Denys-Skira-CV.tex"))
 		return string(b)
 	}
 	n, _, err := tailor.Rebuild(context.Background(), 7)
