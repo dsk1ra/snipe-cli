@@ -57,6 +57,9 @@ type Tailor struct {
 
 	// ledgerMu serialises queueing inferences into the ledger across workers.
 	ledgerMu sync.Mutex
+
+	// pinsOnce keeps the stale-pin warning to one per run.
+	pinsOnce sync.Once
 }
 
 // Run tailors one offer. It is a run.Phase.
@@ -201,6 +204,12 @@ type selectInput struct {
 // from. Separated from Run so a gate can drive selection and the writer
 // without a LaTeX installation or a state file.
 func (t *Tailor) Build(score map[string]float64, jd string) fill.Content {
+	// Here and not in config.Load: this checks the CV actually selected from.
+	t.pinsOnce.Do(func() {
+		for _, p := range cvselect.UnmatchedPins(t.Cfg.CVRaw, t.Cfg.PinnedProjects) {
+			fmt.Printf("warning: pinned project %q matches no project title in cv.md, ignored (config/profile.yml cv.pinned_projects)\n", p)
+		}
+	})
 	opt := cvselect.DefaultOptions()
 	opt.PinnedProjects = t.Cfg.PinnedProjects
 	// 3 projects, not the library default's 4. Four spent ~38px each on a title,

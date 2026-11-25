@@ -64,7 +64,6 @@ var (
 	sectionRe = regexp.MustCompile(`^##\s+(.+)$`)
 	entryRe   = regexp.MustCompile(`^###\s+`)
 	bulletRe  = regexp.MustCompile(`^-\s+`)
-	titleRe   = regexp.MustCompile(`(?m)^###\s+(.+)$`)
 	// A bold-alone line. cv.md is a hand-written document and both spellings
 	// occur; see sectionNames.
 	boldAloneRe = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*$`)
@@ -255,27 +254,21 @@ func EntryEndDate(e *Entry) float64 {
 	return dateToken(last)
 }
 
-// UnmatchedPins reports pins that match no `### ` title.
+// UnmatchedPins reports pins that match no entry title under Projects.
 //
 // A pin is a user-layer override of the ranker and cv.md is a user-layer file,
-// so a project can be renamed in one without the other knowing — and the
-// failure mode is the worst kind, a feature that appears to work and quietly
-// does nothing. One real pin sat against a renamed title for five days and 16
-// runs. The warning existed from the first commit and fired every time, into a
-// per-offer log opened only when an offer fails: loud in the wrong room. This is
-// exported so the runner can ask once at startup, where a config error belongs.
+// so a project can be renamed or moved in one without the other knowing — and
+// the failure mode is the worst kind, a feature that appears to work and quietly
+// does nothing. Titles are read from Projects alone, because that is all
+// applyPins sees: a pin naming an Experience entry pins nothing.
 func UnmatchedPins(cv string, pins []string) []string {
 	var titles []string
-	for _, m := range titleRe.FindAllStringSubmatch(cv, -1) {
-		titles = append(titles, strings.ToLower(strings.TrimSpace(m[1])))
-	}
-	// Bold-spelled entry titles count too, or every pin reads as unmatched on a
-	// CV written that way.
-	for _, l := range strings.Split(cv, "\n") {
-		if m := boldAloneRe.FindStringSubmatch(l); m != nil {
-			if name := strings.TrimSpace(m[1]); !sectionNames[name] {
-				titles = append(titles, strings.ToLower(name))
-			}
+	for _, s := range ParseSections(cv) {
+		if s.Name != "Projects" {
+			continue
+		}
+		for _, e := range ParseEntries(s.Lines).Entries {
+			titles = append(titles, strings.ToLower(entryTitle(e)))
 		}
 	}
 	var missed []string
