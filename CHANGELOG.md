@@ -139,6 +139,9 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   so a tracker row cannot depend on an argument.
 - `TestLadderProducesAOnePagePDF`, the only check that the emitted `.tex`
   compiles, looked for one hardcoded past application and skipped itself
+- A posting that returned 404 or 403 kept its `p1.fetch` checkpoint marked in
+  flight, so `snipe status` and the TUI header counted it as paused for good.
+  Phase 1 now drops the checkpoint once it records the offer as unavailable.
   everywhere else.
 - The demo fixture wrote a real person's name into a PDF filename while seeding
   a profile that calls the candidate "A. Candidate".

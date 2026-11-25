@@ -145,11 +145,16 @@ func (s *Scorer) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 			// Record it and stop. An expired posting is not a failure to retry.
 			msg := err.Error()
 			s.write(id, &Score{Status: state.P1Unavailable, ID: strconv.Itoa(id), URL: url, Error: &msg})
-			return s.Store.Commit(id, func(r *state.Row) {
+			if err := s.Store.Commit(id, func(r *state.Row) {
 				r.URL = url
 				r.P1Status = state.P1Unavailable
 				r.Error = err.Error()
-			})
+			}); err != nil {
+				return err
+			}
+			// The offer is finished. Left behind, the fetch's in-flight mark reads
+			// as a paused run for as long as the file exists.
+			return ck.Discard()
 		}
 		return err
 	}
