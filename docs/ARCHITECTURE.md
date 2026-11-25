@@ -98,8 +98,8 @@ against a run made before the pin existed.
 `snipe add -jd "<text>"` adds a pasted JD and runs it. A run already holding
 `batch/state/runner.pid` queues instead; `snipe run` drains the queue.
 
-Deeper TUI behaviour — failed-row retry/debug semantics, the footer message and
-hint rules, P1-gated rows and `proceed?` — is in [`TUI.md`](TUI.md).
+The TUI's tabs, keys and screens, including the failed-row retry and debug
+semantics and the P1 gate's `y` and `n`, are in [`TUI.md`](TUI.md).
 
 Every `SNIPE_*` env seam is load-bearing for the Go test suite. Keep them. Tests
 needing Ollama, pdflatex or a real `cv.md` skip themselves, because CI has none

@@ -3,11 +3,13 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
@@ -26,46 +28,31 @@ func snap(rows map[int]state.Row, offers map[int]state.Offer) snapshot {
 		s.session = append(s.session, id)
 		s.labels[id] = "Acme — Engineer"
 	}
+	// Map order is random and the session is chronological: ids are sequential.
+	sort.Ints(s.session)
 	return s
 }
 
-func actionIDs(r rowInfo) []actionID {
-	out := make([]actionID, 0, len(r.Actions))
-	for _, a := range r.Actions {
-		out = append(out, a.id)
-	}
-	return out
-}
-
-func eq(a []actionID, b ...actionID) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func TestRowActions(t *testing.T) {
+func TestRowInfo(t *testing.T) {
 	link := map[int]state.Offer{1: {ID: 1, URL: "https://example.test/job"}}
 
-	t.Run("a failed row ends at debug and drops the link", func(t *testing.T) {
-		// "see error" is already a link, and the posting is not what you act on
-		// next — o and the tracker still reach it.
+	t.Run("a failed row can be retried and says where it died", func(t *testing.T) {
 		s := snap(map[int]state.Row{1: {ID: 1, P2Status: state.P2Failed}}, link)
-		if got := actionIDs(describe(1, s)); !eq(got, actError, actRetry, actDebug) {
-			t.Errorf("got %v, want [error retry debug]", got)
+		info := describe(1, s)
+		if info.Kind != kindFailed || !info.CanRetry {
+			t.Errorf("kind %v canRetry %v, want a failed row that can be retried", info.Kind, info.CanRetry)
+		}
+		if got := stripANSI(info.note()); got != "failed in "+info.Phase || info.Phase == "" {
+			t.Errorf("note %q for phase %q", got, info.Phase)
 		}
 	})
 
-	t.Run("an unavailable posting is offered no retry", func(t *testing.T) {
-		// The runner refuses expired postings, so a retry button could not work.
+	t.Run("an unavailable posting cannot be retried", func(t *testing.T) {
+		// The runner refuses expired postings, so a retry key could not work.
 		s := snap(map[int]state.Row{1: {ID: 1, P1Status: state.P1Unavailable}}, link)
-		if got := actionIDs(describe(1, s)); !eq(got, actError, actDebug) {
-			t.Errorf("got %v, want [error debug]", got)
+		info := describe(1, s)
+		if info.Kind != kindFailed || info.CanRetry {
+			t.Errorf("kind %v canRetry %v, want failed and not retryable", info.Kind, info.CanRetry)
 		}
 	})
 
@@ -77,13 +64,14 @@ func TestRowActions(t *testing.T) {
 		}
 	})
 
-	t.Run("a gated row keeps its link", func(t *testing.T) {
-		// Unlike a failed one, the posting is still worth reading before
-		// deciding to overrule the gate.
+	t.Run("a gated row keeps its link and says it is gated", func(t *testing.T) {
 		s := snap(map[int]state.Row{1: {ID: 1, P1Status: state.P1Scored, P1Score: "2.0", P2Status: state.P2Gated}}, link)
 		info := describe(1, s)
-		if !eq(actionIDs(info), actProceed, actLink) {
-			t.Errorf("got %v, want [proceed link]", actionIDs(info))
+		if info.Kind != kindGated || info.Link == "" {
+			t.Errorf("kind %v link %q, want a gated row that still has its posting", info.Kind, info.Link)
+		}
+		if got := stripANSI(info.note()); got != "gated" {
+			t.Errorf("note %q, want gated", got)
 		}
 		// How close it was is the whole input to the override decision, so the
 		// pre-screen score takes the score column a gated row has nothing else
@@ -96,9 +84,6 @@ func TestRowActions(t *testing.T) {
 	t.Run("an eval that earned no CV is labelled in the score column", func(t *testing.T) {
 		// The score is the reason the row stopped, so the score column is where
 		// the reason belongs — "P2 2.8" against a completed row's bare "4.4".
-		// It used to be a "below threshold" status column, and a status column
-		// is measured across the whole window: one skipped row took seventeen
-		// columns off twenty labels.
 		s := snap(map[int]state.Row{
 			1: {ID: 1, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "078", P3Status: state.P3Completed},
 			2: {ID: 2, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "079", P3Status: state.P3Skipped},
@@ -117,21 +102,40 @@ func TestRowActions(t *testing.T) {
 		if got := stripANSI(skipped.marker()); got != "✓" {
 			t.Errorf("marker %q, want the finished glyph", got)
 		}
+		if !describe(1, s).HasCV || skipped.HasCV {
+			t.Error("HasCV should be true for the completed row only")
+		}
 	})
 
 	t.Run("a declined row stops asking", func(t *testing.T) {
 		s := snap(map[int]state.Row{1: {ID: 1, P1Status: state.P1Scored, P1Score: "2.0", P2Status: state.P2Gated}}, link)
 		s.declined[1] = nowForTest()
-		if got := actionIDs(describe(1, s)); !eq(got, actLink) {
-			t.Errorf("got %v, want just [link]", got)
+		info := describe(1, s)
+		if info.Kind == kindGated || info.note() != "" {
+			t.Errorf("kind %v note %q, want a retired row with nothing to say", info.Kind, info.note())
 		}
 	})
 
 	t.Run("a placeholder url is not a link", func(t *testing.T) {
 		s := snap(map[int]state.Row{1: {ID: 1, P1Status: state.P1Scored}},
 			map[int]state.Offer{1: {ID: 1, URL: "manual:snipe-1"}})
-		if got := actionIDs(describe(1, s)); len(got) != 0 {
-			t.Errorf("got %v, want none — an unopenable link should not be offered", got)
+		if got := describe(1, s).Link; got != "" {
+			t.Errorf("link %q, want none — an unopenable link should not be offered", got)
+		}
+	})
+
+	t.Run("the note is what was decided about the row", func(t *testing.T) {
+		s := snap(map[int]state.Row{
+			1: {ID: 1, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "1", P3Status: state.P3Completed},
+			2: {ID: 2, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "2", P3Status: state.P3Completed},
+			3: {ID: 3, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "3"},
+		}, nil)
+		s.applied[1] = time.Date(2026, 11, 14, 9, 0, 0, 0, time.Local)
+		s.skipped[2] = nowForTest()
+		for id, want := range map[int]string{1: "applied 14 Nov", 2: "skipped", 3: "no CV yet"} {
+			if got := stripANSI(describe(id, s).note()); got != want {
+				t.Errorf("#%d note %q, want %q", id, got, want)
+			}
 		}
 	})
 }
@@ -181,36 +185,48 @@ func TestDelegation(t *testing.T) {
 			t.Error("a text field trapped the quit")
 		}
 	})
+}
 
-	t.Run("left at a row's first stop falls through to the tab switch", func(t *testing.T) {
-		q := newTestQueue(t, s)
-		q.setFocus(fList)
-		q.act = 0
-		if handled, _ := press(q, "left"); handled {
-			t.Error("left at the left edge was consumed — the tab switch is unreachable")
+// The list never takes the arrows or h/l, whatever is under the cursor, so the
+// root can always switch tabs.
+func TestTheListNeverConsumesTheTabKeys(t *testing.T) {
+	rows := map[int]state.Row{1: doneRow(1), 2: failedRow(2), 3: gatedRow(3), 4: {ID: 4}}
+	for _, name := range []string{"with rows", "empty"} {
+		s := snap(rows, nil)
+		if name == "empty" {
+			s = snap(nil, nil)
 		}
-	})
+		q := newTestQueue(t, s)
+		for i := range max(1, len(q.visible)) {
+			q.cursor = i
+			for _, k := range []string{"left", "right", "h", "l"} {
+				if handled, _ := press(q, k); handled {
+					t.Errorf("%s, row %d: the list consumed %q — the tab switch is unreachable", name, i, k)
+				}
+			}
+		}
+	}
+}
 
-	t.Run("left inside a row's actions is consumed", func(t *testing.T) {
-		q := newTestQueue(t, s)
-		q.setFocus(fList)
-		q.act = 1
-		if handled, _ := press(q, "left"); !handled {
-			t.Error("left should walk back through the row's actions")
-		}
-		if q.act != 0 {
-			t.Errorf("act %d, want 0", q.act)
-		}
-	})
+// y and n answer the gate, so they are the gated row's keys and nobody else's.
+func TestYAndNAreOnlyForAGatedRow(t *testing.T) {
+	q := newTestQueue(t, snap(map[int]state.Row{1: doneRow(1), 2: failedRow(2), 3: gatedRow(3)}, nil))
 
-	t.Run("right past the last stop falls through", func(t *testing.T) {
-		q := newTestQueue(t, s)
-		q.setFocus(fList)
-		q.act = q.current().stops() - 1
-		if handled, _ := press(q, "right"); handled {
-			t.Error("right at the right edge was consumed")
+	for _, tc := range []struct {
+		id   int
+		want bool
+	}{{1, false}, {2, false}, {3, true}} {
+		q.cursor = tc.id - 1
+		for _, k := range []string{"y", "n"} {
+			if handled, _ := press(q, k); handled != tc.want {
+				t.Errorf("#%d: %q consumed=%v, want %v", tc.id, k, handled, tc.want)
+			}
 		}
-	})
+	}
+	// n declined the gated row, in the temp layout.
+	if _, ok := q.snap.declined[3]; !ok {
+		t.Error("n did not decline the gated row")
+	}
 }
 
 // The reader pane owns its keys while open — no global-hotkey guard, it simply
@@ -218,51 +234,43 @@ func TestDelegation(t *testing.T) {
 func TestDetailPaneOwnsKeys(t *testing.T) {
 	s := snap(map[int]state.Row{1: {ID: 1, P1Status: state.P1Scored}}, nil)
 	q := newTestQueue(t, s)
-	q.detailOpen = true
 
-	if handled, _ := press(q, "q"); !handled {
-		t.Error("q should close the pane, not quit the app")
-	}
-	if q.detailOpen {
-		t.Error("q did not close the pane")
+	for _, k := range []string{"q", "esc"} {
+		q.detailOpen = true
+		if handled, _ := press(q, k); !handled || q.detailOpen {
+			t.Errorf("%s should close the pane, not quit the app (handled=%v open=%v)", k, handled, q.detailOpen)
+		}
 	}
 	q.detailOpen = true
+	if press(q, "v"); !q.detailOpen {
+		t.Error("v closed the reader — it no longer toggles it")
+	}
 	if handled, _ := press(q, "ctrl+c"); handled {
 		t.Error("the pane trapped ctrl+c — a modal must never block a quit")
 	}
 }
 
-// The stale-focus bug class: the ink version kept the focused stop in a field,
-// so a poll that changed a row's kind left the cursor pointing at a stop that no
-// longer existed. Here the actions are recomputed and the index is clamped.
-func TestFocusSurvivesARowChangingKind(t *testing.T) {
-	failed := snap(map[int]state.Row{1: {ID: 1, P2Status: state.P2Failed}}, nil)
-	q := newTestQueue(t, failed)
-	q.setFocus(fList)
-	q.act = 3 // stop 0 is the row body, so debug is the fourth
-	if got := q.current().actionAt(q.act); got != actDebug {
-		t.Fatalf("setup: act %d is %q, want debug", q.act, got)
-	}
+// The stale-cursor bug class: a poll that changes a row's kind must leave the
+// cursor on the same offer, with the keys of what it is now.
+func TestACursorSurvivesARowChangingKind(t *testing.T) {
+	q := newTestQueue(t, snap(map[int]state.Row{1: doneRow(1), 2: failedRow(2)}, nil))
+	q.cursor = 0
+	q.setSnapshot(snap(map[int]state.Row{1: doneRow(1), 2: doneRow(2)}, nil))
 
-	// A retry succeeds: the row is now completed and has one action.
-	done := snap(map[int]state.Row{
-		1: {ID: 1, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "007", P3Status: state.P3Completed},
-	}, nil)
-	q.setSnapshot(done)
-
-	if q.act >= q.current().stops() {
-		t.Fatalf("act %d is past the %d stops the row now has", q.act, q.current().stops())
+	if q.cursor != 0 || q.current().ID != 1 {
+		t.Errorf("cursor %d on #%d, want it to stay on #1", q.cursor, q.current().ID)
 	}
-	if got := q.current().actionAt(q.act); got != actTailor {
-		t.Errorf("focus landed on %q, want a stop that exists", got)
+	q.cursor = 1
+	q.setSnapshot(snap(map[int]state.Row{1: doneRow(1), 2: failedRow(2)}, nil))
+	if q.current().Kind != kindFailed {
+		t.Errorf("the row under the cursor is %v, want the failed row it now is", q.current().Kind)
 	}
 }
 
 func TestCursorClampsWhenTheListShrinks(t *testing.T) {
 	big := snap(map[int]state.Row{1: {ID: 1}, 2: {ID: 2}, 3: {ID: 3}}, nil)
 	q := newTestQueue(t, big)
-	q.setFocus(fList)
-	q.cursor = 2
+	q.cursor = 1 // not the last row, or it would be following the tail
 
 	q.setSnapshot(snap(map[int]state.Row{1: {ID: 1}}, nil))
 	if q.cursor != 0 {
@@ -272,8 +280,7 @@ func TestCursorClampsWhenTheListShrinks(t *testing.T) {
 
 func TestEmptyListDoesNotPanic(t *testing.T) {
 	q := newTestQueue(t, snap(nil, nil))
-	q.setFocus(fList)
-	for _, k := range []string{"down", "up", "left", "right", "enter", "o", "a", "x", "y", "n"} {
+	for _, k := range []string{"down", "up", "pgup", "pgdown", "left", "right", "enter", "o", "a", "x", "y", "n", "t", "v", "tab", "shift+tab", "esc"} {
 		press(q, k)
 	}
 	_ = q.View()
@@ -282,21 +289,40 @@ func TestEmptyListDoesNotPanic(t *testing.T) {
 // Help is rendered from the same key.Binding values the handler matches on, so
 // the footer cannot describe a key that does not work.
 func TestHelpIsContextual(t *testing.T) {
-	s := snap(map[int]state.Row{1: {ID: 1, P1Status: state.P1Scored, P1Score: "2.0", P2Status: state.P2Gated}}, nil)
-	q := newTestQueue(t, s)
+	rows := map[int]state.Row{1: doneRow(1), 2: failedRow(2), 3: gatedRow(3)}
+	q := newTestQueue(t, snap(rows, nil))
+
+	q.cursor = 1
+	if !hasHelp(q, "see the error") || hasHelp(q, "applied") {
+		t.Error("a failed row should offer its error and no CV keys")
+	}
+	q.cursor = 2
+	for _, want := range []string{"evaluate anyway", "dismiss the gate", "posting"} {
+		if !hasHelp(q, want) {
+			t.Errorf("a gated row does not offer %q", want)
+		}
+	}
+	q.cursor = 0
+	for _, want := range []string{"CV folder", "tailor", "posting", "applied", "skip", "filter", "find", "run"} {
+		if !hasHelp(q, want) {
+			t.Errorf("a row with a CV does not offer %q", want)
+		}
+	}
+	if hasHelp(q, "evaluate anyway") {
+		t.Error("y/n offered on a row that is not asking")
+	}
+	if hasHelp(q, "stop after this stage") {
+		t.Error("stop offered with no run active")
+	}
+
+	q.snap.running = true
+	if !hasHelp(q, "stop after this stage") || !hasHelp(q, "pause") || hasHelp(q, "run") {
+		t.Error("while running the footer should offer stop and pause instead of run")
+	}
 
 	q.setFocus(fJD)
-	if hasHelp(q, "mark applied") {
-		t.Error("the footer offered a row action while a text field had focus")
-	}
-
-	q.setFocus(fList)
-	q.act = 1 // the proceed? question
-	if !hasHelp(q, "evaluate anyway") {
-		t.Error("the footer did not offer the gate's own answer keys")
-	}
-	if hasHelp(q, "do it") {
-		t.Error("the footer offered a generic Enter over a question that takes y/n")
+	if hasHelp(q, "applied") || !hasHelp(q, "add to the queue") {
+		t.Error("the footer offered a row key while the composer had focus")
 	}
 }
 
@@ -330,7 +356,6 @@ func TestAnActionLandsWithoutWaitingForThePoll(t *testing.T) {
 	q.snap.running = true
 	q.setFocus(fJD)
 	q.jd.SetValue(strings.Repeat("a serious job description. ", 8))
-	q.setFocus(fAdd)
 
 	// Update, then whatever it asks for, then whatever THAT asks for — the loop
 	// the runtime runs, without the tick that would hide the bug by refreshing
@@ -354,7 +379,7 @@ func TestAnActionLandsWithoutWaitingForThePoll(t *testing.T) {
 	}
 }
 
-// The ▶ becomes a spinner when a run holds the lock, and the child takes that
+// The header shows a spinner when a run holds the lock, and the child takes that
 // lock some milliseconds after Start() returns — it has a config load and a
 // cv.md read to get through first. Without a watch the glyph sat unchanged
 // until the next one-second tick, so launching read as a keypress that did
@@ -390,59 +415,76 @@ func TestTheSpinnerDoesNotWaitForTheTick(t *testing.T) {
 	}
 }
 
-// A paste is filed by what it is, not only by where the cursor is. Routing on
-// focus alone put a 1,884-character posting on the URL line; the other way
-// round, a link would have been submitted as the job description itself.
+// A paste is filed by what it is, wherever the cursor is. Filing by focus alone
+// put a 1,884-character posting on a one-line URL field; the other way round, a
+// link would have been submitted as the job description itself.
 func TestPasteGoesToTheFieldItBelongsIn(t *testing.T) {
 	const link = "https://www.linkedin.com/jobs/view/4457808322/?refId=abc&trackingId=xyz"
 	jd := strings.Repeat("We are seeking a driven Junior Software Developer. ", 30)
 
 	cases := []struct {
-		name         string
-		focus        qFocus
-		paste        string
-		wantJD       string
-		wantURL      string
-		wantFocus    qFocus
-		wantRedirect bool
+		name    string
+		focus   qFocus
+		paste   string
+		wantJD  string
+		wantURL string
 	}{
-		{"prose on the URL field is a description", fURL, jd, jd, "", fJD, true},
-		{"a link on the URL field stays", fURL, link, "", link, fURL, false},
-		{"a link on the JD field is a link", fJD, link, "", link, fURL, true},
-		{"prose on the JD field stays", fJD, jd, jd, "", fJD, false},
-		{"a link with nowhere focused still lands on the URL", fNone, link, "", link, fURL, true},
+		{"a link from the list is the link", fList, link, "", link},
+		{"prose from the list is the description", fList, jd, jd, ""},
+		{"a link in the composer is still the link", fJD, link, "", link},
 		// One token that net/url reads as a relative path. A person reads it as
 		// a link, so guessing either way is a guess — it stays put.
-		{"a bare host is not moved", fJD, "linkedin.com/jobs/123", "linkedin.com/jobs/123", "", fJD, false},
+		{"a bare host is not moved", fList, "linkedin.com/jobs/123", "linkedin.com/jobs/123", ""},
 	}
-
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			q := newTestQueue(t, snap(map[int]state.Row{}, nil))
 			q.setFocus(c.focus)
-			cmd := q.onPaste(c.paste)
+			q.Update(tea.PasteMsg{Content: c.paste})
 
 			if q.jd.Value() != c.wantJD {
-				t.Errorf("JD field got %.40q…, want %.40q…", q.jd.Value(), c.wantJD)
+				t.Errorf("JD got %.40q…, want %.40q…", q.jd.Value(), c.wantJD)
 			}
-			if q.url.Value() != c.wantURL {
-				t.Errorf("URL field got %.60q, want %.60q", q.url.Value(), c.wantURL)
+			if q.link != c.wantURL {
+				t.Errorf("link got %.60q, want %.60q", q.link, c.wantURL)
 			}
-			if q.focus != c.wantFocus {
-				t.Errorf("focus %v, want %v", q.focus, c.wantFocus)
-			}
-			// A paste that quietly lands somewhere else is worse than one that
-			// lands in the wrong place, so a redirect has to say so.
-			if got := cmd != nil; got != c.wantRedirect {
-				t.Errorf("said something: %v, want %v", got, c.wantRedirect)
+			if q.focus != fJD {
+				t.Errorf("focus %v, want the composer to take the keyboard", q.focus)
 			}
 		})
 	}
+
+	t.Run("a second link replaces the first", func(t *testing.T) {
+		q := newTestQueue(t, snap(nil, nil))
+		q.Update(tea.PasteMsg{Content: link})
+		q.Update(tea.PasteMsg{Content: link + "2"})
+		if q.link != link+"2" {
+			t.Errorf("link %q, want the second paste alone", q.link)
+		}
+	})
+
+	t.Run("a paste while find is focused is text for find", func(t *testing.T) {
+		q := newTestQueue(t, snap(nil, nil))
+		q.setFocus(fFind)
+		q.Update(tea.PasteMsg{Content: "cisco"})
+		if q.find.Value() != "cisco" || q.jd.Value() != "" || q.focus != fFind {
+			t.Errorf("find %q jd %q focus %v, want the paste in find alone", q.find.Value(), q.jd.Value(), q.focus)
+		}
+	})
+
+	t.Run("a paste while the palette is focused is text for the palette", func(t *testing.T) {
+		q := newTestQueue(t, snap(nil, nil))
+		q.setFocus(fCmd)
+		q.Update(tea.PasteMsg{Content: link})
+		if q.cmd.Value() != link || q.link != "" || q.focus != fCmd {
+			t.Errorf("cmd %q link %q focus %v, want the paste in the palette alone", q.cmd.Value(), q.link, q.focus)
+		}
+	})
 }
 
 // The JD field appends rather than replaces, so two pastes build one posting.
 //
-// It pins the newline as a SPACE deliberately. pasteJD joins with "\n" and the
+// It pins the newline as a SPACE deliberately. onPaste joins with "\n" and the
 // field is a textinput, whose sanitizer replaces every newline with a space —
 // so a pasted posting reaches batch/jds/<id>.txt as one paragraph, with
 // "Requirements: - Go - Linux" where the source had a list. Byte-for-byte the
@@ -450,7 +492,6 @@ func TestPasteGoesToTheFieldItBelongsIn(t *testing.T) {
 // happens is what makes the day someone swaps in a textarea show up here.
 func TestASecondJDPasteAppends(t *testing.T) {
 	q := newTestQueue(t, snap(map[int]state.Row{}, nil))
-	q.setFocus(fJD)
 	q.onPaste("first half")
 	q.onPaste("second half")
 	if got := q.jd.Value(); got != "first half second half" {
@@ -484,9 +525,8 @@ func TestARowIsDoneOnlyOncePhaseThreeHasRun(t *testing.T) {
 	if describe(3, s).NoCV {
 		t.Error("#3 is still waiting for Phase 3, not refused by the gate")
 	}
-	// An evaluated row keeps its skills review whether or not the CV followed.
-	if !eq(actionIDs(describe(3, s)), actSkills) {
-		t.Errorf("#3 lost its skills action: %v", actionIDs(describe(3, s)))
+	if got := stripANSI(describe(3, s).note()); got != "no CV yet" {
+		t.Errorf("#3 note %q, want it to say the CV is missing", got)
 	}
 
 	// A row awaiting Phase 3 is OPEN, and stays open whether or not a runner
@@ -566,47 +606,63 @@ func TestOpenResultSaysWhyThereIsNoFolder(t *testing.T) {
 }
 
 // The / palette: a named set of this binary's own subcommands, reachable from
-// anywhere the keyboard is free.
+// the list, or from an empty composer.
 func TestPalette(t *testing.T) {
-	s := snap(map[int]state.Row{
-		1: {ID: 1, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "010", P3Status: state.P3Completed},
-	}, map[int]state.Offer{1: {ID: 1, URL: "https://example.test/j"}})
+	s := snap(map[int]state.Row{1: doneRow(1)}, nil)
 
-	t.Run("/ opens it, and a slash typed into a field does not", func(t *testing.T) {
+	t.Run("/ opens it from the list", func(t *testing.T) {
 		q := newTestQueue(t, s)
 		if handled, _ := press(q, "/"); !handled || q.focus != fCmd {
 			t.Fatalf("focus is %v, want fCmd", q.focus)
 		}
-		q = newTestQueue(t, s)
-		q.setFocus(fJD)
+	})
+
+	t.Run("a slash typed into an empty composer opens it", func(t *testing.T) {
+		q := newTestQueue(t, s)
+		press(q, "i")
+		if q.focus != fJD {
+			t.Fatalf("i left focus at %v, want the composer", q.focus)
+		}
 		press(q, "/")
-		if q.focus != fJD || q.jd.Value() != "/" {
+		if q.focus != fCmd || q.jd.Value() != "" {
+			t.Errorf("focus %v, jd %q — a slash into an empty composer is a command", q.focus, q.jd.Value())
+		}
+	})
+
+	t.Run("a slash typed into a description is a slash", func(t *testing.T) {
+		q := newTestQueue(t, s)
+		q.setFocus(fJD)
+		q.jd.SetValue("a/b")
+		press(q, "/")
+		if q.focus != fJD || q.jd.Value() != "a/b/" {
 			t.Errorf("focus %v, jd %q — a slash in a job description is a slash", q.focus, q.jd.Value())
 		}
 	})
 
-	t.Run("a slash typed into the JD field drops the character counter", func(t *testing.T) {
-		q := newTestQueue(t, s)
-		q.setFocus(fJD)
-		for _, k := range []string{"/", "s", "c", "a", "n"} {
-			press(q, k)
-		}
-		out := stripANSI(q.View())
-		if !strings.Contains(out, "/scan") || strings.Contains(out, "chars") {
-			t.Errorf("the JD field is still counting a command:\n%s", out)
-		}
-	})
-
-	t.Run("backspace over the empty command erases the slash into the JD field", func(t *testing.T) {
+	t.Run("backspace over the empty command closes it", func(t *testing.T) {
 		q := newTestQueue(t, s)
 		press(q, "/")
 		press(q, "backspace")
-		if q.focus != fJD {
-			t.Fatalf("focus is %v, want fJD — the slash must be erasable", q.focus)
+		if q.focus != fList {
+			t.Errorf("focus is %v, want the list", q.focus)
 		}
-		press(q, "a")
-		if q.jd.Value() != "a" {
-			t.Errorf("jd holds %q, want \"a\"", q.jd.Value())
+	})
+
+	t.Run("the composer line lists the commands that still match", func(t *testing.T) {
+		q := newTestQueue(t, s)
+		press(q, "/")
+		press(q, "s")
+		out := stripANSI(q.composer(100))
+		if !strings.Contains(out, "scan") || !strings.Contains(out, "status") || strings.Contains(out, "doctor") {
+			t.Errorf("after s, the line is %q, want scan and status only", out)
+		}
+		press(q, "c")
+		if out := stripANSI(q.composer(100)); strings.Contains(out, "status") || !strings.Contains(out, "scan") {
+			t.Errorf("after sc, the line is %q, want scan only", out)
+		}
+		press(q, "x")
+		if out := stripANSI(q.composer(100)); !strings.Contains(out, "no such command") {
+			t.Errorf("after scx, the line is %q, want it to say nothing matches", out)
 		}
 	})
 
@@ -620,75 +676,40 @@ func TestPalette(t *testing.T) {
 			t.Fatalf("palette holds %q, want \"scan\"", q.cmd.Value())
 		}
 		press(q, "esc")
-		if q.focus != fNone || q.cmd.Value() != "" {
+		if q.focus != fList || q.cmd.Value() != "" {
 			t.Errorf("focus %v, palette %q — esc must clear both", q.focus, q.cmd.Value())
 		}
 	})
 
-	t.Run("a command typed into the JD box runs on enter", func(t *testing.T) {
-		// Enter walks the composer — jd → url → add — but a field holding only a
-		// command has nothing to walk to.
+	t.Run("enter runs a unique prefix", func(t *testing.T) {
 		q := newTestQueue(t, s)
-		q.setFocus(fJD)
-		q.jd.SetValue("/scan")
-		press(q, "enter")
-		if q.busy == "" {
-			t.Error("enter did not run it")
-		}
-		if q.focus == fURL {
-			t.Error("enter walked on to ask a command for its URL")
-		}
-		if q.jd.Value() != "" {
-			t.Errorf("the field still holds %q", q.jd.Value())
-		}
-	})
-
-	t.Run("a real job description still walks the composer", func(t *testing.T) {
-		q := newTestQueue(t, s)
-		q.setFocus(fJD)
-		q.jd.SetValue("Backend Engineer at Acme. We run the settlement platform.")
-		press(q, "enter")
-		if q.focus != fURL {
-			t.Errorf("focus %v, want fURL", q.focus)
-		}
-		if q.busy != "" {
-			t.Errorf("a job description ran as a command: %q", q.busy)
+		press(q, "/")
+		press(q, "s")
+		press(q, "c")
+		_, cmd := press(q, "enter")
+		// The command is not executed — that would spawn this binary — but
+		// building it is what names the run.
+		if cmd == nil || q.busy != "scan…" || q.focus != fList || q.cmd.Value() != "" {
+			t.Errorf("cmd %v busy %q focus %v cmd field %q, want a scan started and the palette closed",
+				cmd != nil, q.busy, q.focus, q.cmd.Value())
 		}
 	})
 
 	t.Run("a name that does not parse stays put, to be fixed", func(t *testing.T) {
 		q := newTestQueue(t, s)
-		q.setFocus(fJD)
-		q.jd.SetValue("/scna")
-		press(q, "enter")
-		if q.jd.Value() != "/scna" {
-			t.Errorf("the field holds %q — a typo should be correctable, not retyped", q.jd.Value())
+		press(q, "/")
+		for _, k := range []string{"s", "c", "n", "a"} {
+			press(q, k)
+		}
+		_, cmd := press(q, "enter")
+		if q.cmd.Value() != "scna" || q.focus != fCmd {
+			t.Errorf("the palette holds %q at focus %v — a typo should be correctable, not retyped", q.cmd.Value(), q.focus)
+		}
+		if m, ok := cmd().(msg); !ok || !m.isErr {
+			t.Errorf("a typo reported %v, want an error note", m)
 		}
 		if q.busy != "" {
 			t.Errorf("it ran %q anyway", q.busy)
-		}
-	})
-
-	t.Run("the add button runs one too, instead of measuring it", func(t *testing.T) {
-		// The JD length floor is a guard on a job description. A command is five
-		// characters and is not one.
-		q := newTestQueue(t, s)
-		q.jd.SetValue("/scan")
-		q.setFocus(fAdd)
-		press(q, "enter")
-		if q.busy == "" {
-			t.Error("the button refused it — probably as a short job description")
-		}
-	})
-
-	t.Run("tab out of the palette does not make it the remembered input", func(t *testing.T) {
-		// lastInput is where Tab re-enters the composer. A cycle that lands back
-		// on a half-typed command is not a cycle anybody asked for.
-		q := newTestQueue(t, s)
-		press(q, "/")
-		press(q, "tab")
-		if q.lastInput == fCmd {
-			t.Error("the palette became the remembered input")
 		}
 	})
 }
@@ -704,6 +725,10 @@ func TestParseCommand(t *testing.T) {
 		// Flags are passed through untouched: the palette knows the names, not
 		// the flags, and `snipe scan -h` stays the documentation for both.
 		{"scan -company acme", []string{"scan", "-company", "acme"}},
+		// A prefix only one command starts with is that command.
+		{"sc", []string{"scan"}},
+		{"d", []string{"doctor"}},
+		{"st -v", []string{"status", "-v"}},
 		{"", nil},
 	} {
 		got, err := parseCommand(tc.in)
@@ -716,15 +741,17 @@ func TestParseCommand(t *testing.T) {
 		}
 	}
 
-	// An unknown name must name the set: the palette has no other way to say
-	// what it can do.
-	_, err := parseCommand("drain")
-	if err == nil {
-		t.Fatal("parseCommand(\"drain\") = nil error, want one")
-	}
-	for _, name := range paletteCmds {
-		if !strings.Contains(err.Error(), "/"+name) {
-			t.Errorf("%q does not offer /%s", err, name)
+	// An unknown name, or a prefix two commands share, must name the set: the
+	// palette has no other way to say what it can do.
+	for _, in := range []string{"drain", "s"} {
+		_, err := parseCommand(in)
+		if err == nil {
+			t.Fatalf("parseCommand(%q) = nil error, want one", in)
+		}
+		for _, name := range paletteCmds {
+			if !strings.Contains(err.Error(), "/"+name) {
+				t.Errorf("%q does not offer /%s", err, name)
+			}
 		}
 	}
 }
@@ -755,45 +782,11 @@ func TestReaderIsBorrowedByOtherTabs(t *testing.T) {
 	}
 }
 
-// Enter walks the composer down — jd → url → Add — and ↑ has to walk it back.
-//
-// It did not: ↑ off Add and ↑ inside the URL field both went nowhere, so once
-// Enter had left the JD field the only way back was three Tabs round the whole
-// cycle. Whatever had just been pasted was on screen and unreachable.
-func TestTheComposerWalksBothWays(t *testing.T) {
-	q := newTestQueue(t, snap(map[int]state.Row{}, nil))
-	q.setFocus(fJD)
-	q.jd.SetValue("a job description")
-
-	for _, want := range []qFocus{fURL, fAdd} {
-		q.Update(keyMsg("enter"))
-		if q.focus != want {
-			t.Fatalf("enter went to %v, want %v", q.focus, want)
-		}
-	}
-	for _, want := range []qFocus{fURL, fJD} {
-		q.Update(keyMsg("up"))
-		if q.focus != want {
-			t.Fatalf("↑ went to %v, want %v", q.focus, want)
-		}
-	}
-	if q.jd.Value() != "a job description" {
-		t.Errorf("the JD field came back holding %q", q.jd.Value())
-	}
-	// ↓ is the same chain forward, so the two keys are each other's undo.
-	for _, want := range []qFocus{fURL, fAdd, fList} {
-		q.Update(keyMsg("down"))
-		if q.focus != want {
-			t.Fatalf("↓ went to %v, want %v", q.focus, want)
-		}
-	}
-}
-
 // Overruling the Phase 1 gate has to take the question off the row.
 //
 // It did not: nothing wrote P2Evaluating, so for the whole minutes-long eval
-// the row on disk still read `p1-gated` — wearing "?" and still offering
-// "proceed?" on an offer that was already being evaluated. The runner now marks
+// the row on disk still read `p1-gated` — wearing "?" and still asking
+// y or n on an offer that was already being evaluated. The runner now marks
 // it in flight before the call; see run.evalOne.
 func TestAnOverruledGateStopsAsking(t *testing.T) {
 	gated := state.Row{ID: 1, P1Status: state.P1Scored, P1Score: "1.9",
@@ -815,10 +808,11 @@ func TestAnOverruledGateStopsAsking(t *testing.T) {
 	if got := stripANSI(q.rowCells(info, false).marker); got == "?" || got == "!" {
 		t.Errorf("the row renders %q while a run holds the lock, want a spinner frame", got)
 	}
-	for _, a := range actionIDs(info) {
-		if a == actProceed {
-			t.Error("the row still offers proceed? on an eval that is already running")
-		}
+	if info.Kind == kindGated || stripANSI(info.note()) == "gated" {
+		t.Error("the row still says it is gated on an eval that is already running")
+	}
+	if handled, _ := press(q, "y"); handled {
+		t.Error("y is still taken on a row that is no longer asking")
 	}
 	// Stopping the run puts the question back, so the override can be retried
 	// rather than leaving the row on a stage nothing is working on.
@@ -828,8 +822,8 @@ func TestAnOverruledGateStopsAsking(t *testing.T) {
 }
 
 // Adding a JD queues it and stops there. It used to launch the runner whenever
-// no run held the lock, so a paste was also a spend — the ▶ button was for
-// resuming, not for starting. Now every add lands in queue.txt and waits.
+// no run held the lock, so a paste was also a spend. Now every add lands in
+// queue.txt and waits for r.
 func TestAddingAJDDoesNotStartTheRun(t *testing.T) {
 	q := newTestQueue(t, snap(map[int]state.Row{}, nil))
 	if err := os.MkdirAll(filepath.Dir(q.l.Queue()), 0o755); err != nil {
@@ -837,8 +831,12 @@ func TestAddingAJDDoesNotStartTheRun(t *testing.T) {
 	}
 	q.jd.SetValue(strings.Repeat("We are seeking a driven Junior Software Developer. ", 4))
 
-	if cmd := q.enqueue(); cmd == nil {
+	cmd := q.enqueue()
+	if cmd == nil {
 		t.Fatal("adding said nothing")
+	}
+	if m, ok := cmd().(msg); !ok || m.isErr || !strings.Contains(m.text, "r runs it") {
+		t.Errorf("said %+v, want a note that r runs it", m)
 	}
 	// The queue file IS the assertion: on the old path this stayed empty and a
 	// `snipe run --only-id` was spawned instead.
@@ -848,5 +846,51 @@ func TestAddingAJDDoesNotStartTheRun(t *testing.T) {
 	}
 	if strings.TrimSpace(string(b)) != "1" {
 		t.Errorf("queue.txt holds %q, want the new id", strings.TrimSpace(string(b)))
+	}
+}
+
+// The footer answers the last keypress without losing the way to the key list,
+// and at no width does it run past the edge.
+func TestTheFooterKeepsTheNoteAndTheHelpKey(t *testing.T) {
+	m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
+	const note = "#12 marked applied — a again takes it back"
+	for _, w := range []int{200, 100, 60, 30} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 20})
+		m.note = msg{}
+		if got := stripANSI(m.footer()); !strings.HasSuffix(got, "? keys") || lipgloss.Width(got) > w {
+			t.Errorf("width %d, no note: %q", w, got)
+		}
+		m.note = msg{text: note}
+		got := stripANSI(m.footer())
+		if lipgloss.Width(got) > w {
+			t.Errorf("width %d: the footer is %d wide: %q", w, lipgloss.Width(got), got)
+		}
+		if w >= 60 && (!strings.Contains(got, "? keys") || !strings.HasSuffix(got, note)) {
+			t.Errorf("width %d: %q, want the note and ? keys both", w, got)
+		}
+	}
+}
+
+// Caps Lock and a Ukrainian layout are accidents, not new keys: the shortcut
+// under the finger still fires. A text field is the exception — there a й is
+// typed as a й.
+func TestCapsAndLayoutStillDriveShortcuts(t *testing.T) {
+	m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	press := func(r rune) { m.Update(tea.KeyPressMsg{Code: r, Text: string(r)}) }
+
+	for _, r := range []rune{'L', 'д', 'Д'} { // the l key: next tab
+		m.setTab(0)
+		press(r)
+		if m.active != 1 {
+			t.Errorf("%q: active tab %d, want 1", r, m.active)
+		}
+	}
+
+	m.setTab(0)
+	press('а') // the f key: find
+	press('й')
+	if got := m.queue.find.Value(); got != "й" {
+		t.Errorf("find field holds %q, want й: a text field takes the layout as typed", got)
 	}
 }

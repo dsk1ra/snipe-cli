@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/dsk1ra/snipe-cli/internal/state"
 )
@@ -17,34 +18,11 @@ const (
 	kindFailed
 )
 
-// actionID names a row's inline stops. The row body itself is always the first
-// stop and is not in this list.
-type actionID string
-
-const (
-	actError    actionID = "error"
-	actRetry    actionID = "retry"
-	actDebug    actionID = "debug"
-	actProceed  actionID = "proceed"
-	actLink     actionID = "link"
-	actSkills   actionID = "skills"
-	actTailor   actionID = "tailor"
-	actNoAction actionID = ""
-)
-
-type action struct {
-	id    actionID
-	label string
-}
-
 // rowInfo is everything the list needs about one offer, derived fresh from the
 // snapshot on every render.
 //
-// Deriving it per render rather than caching it is what removes a whole bug
-// class: the ink version kept the focused stop in a field, so a poll that
-// changed a row's kind left the cursor pointing at a stop that no longer
-// existed, and there was a hand-written reset patching it. Here the actions are
-// recomputed and the index is clamped, so a stale index is impossible.
+// Deriving it per render rather than caching it means a poll that changes a
+// row's kind cannot leave a key acting on what the row used to be.
 type rowInfo struct {
 	ID       int
 	Label    string
@@ -57,9 +35,15 @@ type rowInfo struct {
 	Link     string
 	Applied  bool
 	Skipped  bool
-	Actions  []action
-	Phase    string // the phase a failed row died in
-	NoCV     bool   // evaluated, but the score did not earn a CV
+	Recent   bool // queued within the last 48 hours (BestWindow)
+	// AppliedAt is when the applied mark was set, for the note on the row.
+	AppliedAt time.Time
+	Phase     string // the phase a failed row died in
+	// CanRetry is false for a posting that expired or is blocked: the runner
+	// refuses those, so a retry would be a key that cannot work.
+	CanRetry bool
+	HasCV    bool // Phase 3 finished: there is a folder in output/
+	NoCV     bool // evaluated, but the score did not earn a CV
 	// AwaitingCV is an eval with no Phase 3 behind it at all — neither a CV nor
 	// a decision not to make one.
 	AwaitingCV bool
@@ -80,102 +64,56 @@ func describe(id int, s snapshot) rowInfo {
 	if link, ok := s.offers[id].Link(); ok {
 		info.Link = link
 	}
-	_, info.Applied = s.applied[id]
+	info.AppliedAt, info.Applied = s.applied[id]
 	_, info.Skipped = s.skipped[id]
+	// Undated means queued moments ago, as in queueTab.day.
+	t, dated := s.days[id]
+	info.Recent = !dated || t.IsZero() || time.Since(t) < BestWindow
 
 	switch {
 	case state.FailedPhase(r) != "":
 		info.Kind = kindFailed
 		info.Phase = state.FailedPhase(r)
-		// A failed row ends at debug and drops the job link every other row
-		// carries: "see error" is already a link, and the posting is not what
-		// you act on next.
-		info.Actions = []action{{actError, "see error"}}
-		// unavailable means the posting expired or is blocked. The runner
-		// refuses those, so offering a retry would be a button that cannot work.
-		if r.P1Status != state.P1Unavailable {
-			info.Actions = append(info.Actions, action{actRetry, "retry"})
-		}
-		info.Actions = append(info.Actions, action{actDebug, "debug"})
+		info.CanRetry = r.P1Status != state.P1Unavailable
 
 	case state.Gated(r):
 		// Declining answers the question, so the row retires: it keeps its
 		// score but stops asking.
 		if _, declined := s.declined[id]; declined {
 			info.Kind = kindDone
-			info.Actions = linkOnly(info.Link)
 			break
 		}
 		info.Kind = kindGated
-		// A gated row keeps its link — unlike a failed one, the posting is
-		// still worth reading before deciding to overrule the gate.
-		info.Actions = append([]action{{actProceed, "proceed?"}}, linkOnly(info.Link)...)
 
 	case r.P3Status == state.P3Completed:
 		info.Kind = kindDone
-		info.Actions = append([]action{{actTailor, "tailor"}}, linkOnly(info.Link)...)
+		info.HasCV = true
 
 	// An evaluated row is done on exactly the terms state.Lifetime counts as
-	// completed. It used to be done as soon as the eval landed, which wore the
-	// finished glyph over a Phase 3 that had not run — and made `o` answer "no
-	// result folder" on the newest rows, because there genuinely was not one.
-	//
-	// The list still shows more done than Lifetime counts completed, by the
-	// number of gate refusals above: a row you declined is finished because you
-	// finished it, not because the pipeline did.
-	case r.P2Status == state.P2Evaled &&
-		(r.P3Status == state.P3Completed || r.P3Status == state.P3Skipped):
+	// completed. Skipped with an eval behind it means the score did not clear
+	// the auto-PDF gate: the row is finished, not unfinished, and scoreText
+	// says on what terms.
+	case r.P2Status == state.P2Evaled && r.P3Status == state.P3Skipped:
 		info.Kind = kindDone
-		// Skipped with an eval behind it means the score did not clear the
-		// auto-PDF gate. Worth saying: the row is finished, not unfinished.
-		// scoreText says it, in the score column.
-		info.NoCV = r.P3Status == state.P3Skipped
-		info.Actions = append([]action{{actSkills, "skills"}}, linkOnly(info.Link)...)
+		info.NoCV = true
 
-	// Evaluated, with no Phase 3 behind it. It keeps its report — that much did
-	// land and is worth reading now — but there is no CV and no decision not to
+	// Evaluated, with no Phase 3 behind it: neither a CV nor a decision not to
 	// make one.
 	//
 	// Never "running". A runner holding the lock works the queue, and these rows
-	// are not in it, so reading the lock as "this row is moving" lit four
-	// abandoned rows up as in-flight while the run was busy with something else.
-	// Never "pending" either, in as many words: nothing is going to pick them
-	// up on its own, and a word that implies a queue position they do not have
-	// is what sent somebody looking for a run that had stalled.
+	// are not in it, so reading the lock as "this row is moving" lit abandoned
+	// rows up as in-flight while the run was busy with something else.
 	case r.P2Status == state.P2Evaled:
 		info.Kind = kindPending
 		info.AwaitingCV = true
-		info.Actions = append([]action{{actSkills, "skills"}}, linkOnly(info.Link)...)
 
 	case r.P1Status == state.P1Scored, r.P2Status == state.P2Evaluating:
 		info.Kind = kindRunning
-		info.Actions = linkOnly(info.Link)
 
 	default:
 		info.Kind = kindPending
-		info.Actions = linkOnly(info.Link)
 	}
 	return info
-}
-
-func linkOnly(link string) []action {
-	if link == "" {
-		return nil
-	}
-	return []action{{actLink, "link"}}
-}
-
-// stops is the number of focusable positions on the row: the row body plus each
-// inline action.
-func (r rowInfo) stops() int { return 1 + len(r.Actions) }
-
-// actionAt maps a focus index to an action, returning actNoAction for index 0
-// (the row body).
-func (r rowInfo) actionAt(i int) actionID {
-	if i <= 0 || i > len(r.Actions) {
-		return actNoAction
-	}
-	return r.Actions[i-1].id
 }
 
 // inFlight reports that the pipeline has this row OPEN: started and not
@@ -201,18 +139,19 @@ func (r rowInfo) marker() string {
 	case r.Kind == kindFailed:
 		return styErr.Render("✗")
 	case r.Kind == kindGated:
-		// A question, and the row asks it again in its actions ("proceed?").
+		// A question: y evaluates it anyway, n dismisses it.
 		return styAccent.Render("?")
-	case r.Kind == kindDone && r.NoCV:
-		// Finished, and deliberately without a CV. Dim rather than a glyph of
-		// its own: the row is done, and the score column says on what terms.
+	case r.Kind == kindDone && !r.HasCV:
+		// Finished, and deliberately without a CV: the score did not earn one,
+		// or the gate was dismissed. Dim rather than a glyph of its own: the row
+		// is done, and the score column says on what terms.
 		return styDim.Render("✓")
 	case r.Kind == kindDone:
 		return styOK.Render("✓")
 	case r.inFlight():
 		// Open, with nothing moving it — a paused run, a killed one, or a Phase
 		// 3 that never ran. Warn rather than error: nothing failed, but nothing
-		// will pick it up either, and ▶ is what it wants.
+		// will pick it up either, and r is what it wants.
 		return styWarn.Render("!")
 	}
 	// Queued, untouched. It has a turn coming and needs nothing from anybody.
@@ -260,6 +199,28 @@ func (r rowInfo) scoreText() string {
 		return s
 	case r.HasP1:
 		return styDim.Render("P1 ") + scoreStyle(r.P1Score).Render(fmt.Sprintf("%.1f", r.P1Score))
+	}
+	return ""
+}
+
+// note is the few words a row says about itself at the right-hand edge, and
+// most rows say nothing: a finished offer is a tick and a score.
+//
+// It is what is left of the inline actions. A row used to end "tailor | link"
+// whatever it was, the same two words on twenty lines; what a row is asking for
+// or what was decided about it is the part worth a column.
+func (r rowInfo) note() string {
+	switch {
+	case r.Kind == kindFailed:
+		return styErr.Render("failed in " + r.Phase)
+	case r.Kind == kindGated:
+		return styAccent.Render("gated")
+	case r.Applied:
+		return styDim.Render(fmt.Sprintf("applied %d %s", r.AppliedAt.Day(), monthNames[int(r.AppliedAt.Month())-1]))
+	case r.Skipped:
+		return styDim.Render("skipped")
+	case r.AwaitingCV:
+		return styWarn.Render("no CV yet")
 	}
 	return ""
 }

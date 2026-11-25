@@ -120,57 +120,68 @@ go build -o snipe ./cmd/snipe && ./snipe
 
 Once a second it re-reads what's on disk: the queue, the scores, the evals, the
 output. So you can start a run, watch it move, and keep adding jobs while it
-works. It never edits pipeline state itself. The only files it writes are its own
-sidecars under `batch/state/`: `applied.tsv`, `skipped.tsv` and the
-declined-gate list, plus `batch/errors/<id>.txt`.
+works. It never edits pipeline state itself. It writes the sidecars under
+`batch/state/` (`applied.tsv`, `skipped.tsv`, `declined.tsv`), the tracker's
+Status cell when you mark an offer applied, and follow-up rows in
+`data/follow-ups.md`.
 
 <table>
 <tr>
 <td width="50%"><a href="demo/screens/queue.png"><img src="demo/screens/queue.png" alt="The queue tab"></a><br>
-<b>Queue</b> — one line per offer: the score, where it stopped, and the actions
-that row still has. A gated offer asks <code>proceed?</code>; a failed one
-carries <code>see error · retry · debug</code>.</td>
-<td width="50%"><a href="demo/screens/running.png"><img src="demo/screens/running.png" alt="A run in flight"></a><br>
-<b>A run in flight</b> — rows move through <code>scoring… → evaluating… →
-tailoring CV…</code> while you keep queueing. The run is a detached process, so
-quitting the TUI does not stop it.</td>
+<b>Queue</b> — one line per offer, grouped by day: a marker, the score, and a few
+words only when the row has something to say. The filters above it count what
+each would show.</td>
 </tr>
 <tr>
-<td><a href="demo/screens/activity-year.png"><img src="demo/screens/activity-year.png" alt="The activity heatmap"></a><br>
+<td><a href="demo/screens/palette.png"><img src="demo/screens/palette.png" alt="The command palette"></a><br>
+<b>Command palette</b> — <code>/</code> opens it on the composer line. The
+commands that match are listed as you type; the output opens in the reader.</td>
+<td><a href="demo/screens/error.png"><img src="demo/screens/error.png" alt="A failed offer's error"></a><br>
+<b>A failed offer</b> — <code>enter</code> on a <code>✗</code> row shows the
+error. <code>r</code> retries it and <code>d</code> opens the input that phase
+read.</td>
+</tr>
+<tr>
+<td><a href="demo/screens/running.png"><img src="demo/screens/running.png" alt="A run in flight"></a><br>
+<b>A run in flight</b> — rows spin while the run has them open and you keep
+queueing. The run is a detached process, so quitting the TUI does not stop it.</td>
+<td><a href="demo/screens/activity.png"><img src="demo/screens/activity.png" alt="The activity tab"></a><br>
 <b>Activity</b> — every scan you have run, one square a day, gold on your
-busiest. <code>y m d</code> zoom from the year to a single day by hour;
-<code>tab</code> swaps the grid to applications sent.</td>
+busiest. <code>tab</code> swaps the grid to applications sent; Goals and
+Lifetime sit under it.</td>
+</tr>
+<tr>
 <td><a href="demo/screens/followups.png"><img src="demo/screens/followups.png" alt="The follow-ups tab"></a><br>
 <b>Follow-ups</b> — who is owed a nudge, worked out from the tracker.
-<code>Enter</code> records one, <code>p</code> advances the status,
+<code>n</code> records one, <code>p</code> advances the status,
 <code>r</code> ends it with five seconds to undo.</td>
+<td><a href="demo/screens/report.png"><img src="demo/screens/report.png" alt="A report opened from follow-ups"></a><br>
+<b>Report</b> — <code>enter</code> on a follow-up opens its report in the
+reader; <code>esc</code> goes back.</td>
 </tr>
 </table>
 
-<sub>Click any shot for full size. The whole session end to end, with captions:
-**[snipe-demo.mp4](demo/snipe-demo.mp4)** (3:48).</sub>
+<sub>Click any shot for full size. A session end to end, with captions:
+**[snipe-demo.mp4](demo/snipe-demo.mp4)** (3:48). It was recorded before the
+redesign and shows the earlier layout.</sub>
 
-**Adding a job.** Paste into the box (**/** jumps into it from anywhere on the
-tab), then **Enter** walks the mini-form: JD → URL → Add to queue. **→** from the
-box focuses **▶**, and Enter there runs the queue; results land in `reports/` and
-`output/` as the counters tick up. Start a run whenever you like — anything you
-add while one is active waits its turn and gets picked up at the end.
+**Adding a job.** Paste anywhere on the queue tab. One token with a scheme and a
+host is filed as the posting's link and anything else as the job description; the
+line at the bottom shows both. **Enter** adds it to the queue and **Esc** clears
+it. **i** focuses the line to type. Adding never starts a run: **r** does, and
+anything added while a run is active is picked up when its current offer
+finishes. Results land in `reports/` and `output/` as the counters tick up.
 
-`/scan` typed in the same box runs the zero-token portal scanner and queues
-whatever new roles it finds.
+**/** opens the command palette on the same line: `scan` (the zero-token portal
+scanner, which queues whatever new roles it finds), `doctor` and `status`. A
+unique prefix is enough, so `/sc` works. The output opens in the reader.
 
-**When a job fails**, the row carries its own actions. **→** focuses each one and
-**Enter** fires it:
-
-```
-  ✗ Company — Role  see error  retry | debug
-```
-
-**see error** opens `batch/errors/<id>.txt`, the untruncated failure text.
-**debug** opens the input that phase actually read (the fetched JD, or the Phase
-2 report) so you can fix it in place. **retry** then re-runs all three phases over
-the top of the last attempt. Expired and blocked postings show no retry at all,
-since re-running cannot recover them.
+**When a job fails**, its row reads `✗ Company — Role  failed in p2`.
+**Enter** opens the untruncated error in the reader. Inside it, **r** retries
+and **d** opens the input that phase actually read (the fetched JD, or the Phase
+2 report) so you can fix it in place. Retry re-runs all three phases over the top
+of the last attempt. Expired and blocked postings are not offered a retry, since
+re-running cannot recover them. **Esc** closes the reader.
 
 **When the pre-screen says no**, the offer never reaches the 30B evaluator. That
 gate is a cost heuristic over a 4B pre-score rather than a verdict, so the row
@@ -178,37 +189,43 @@ lets you overrule it, and it shows the score that gated it because how close it
 came is the whole input to the decision:
 
 ```
-  · Company — Role  P1 2.0 | proceed?  link
+  ? Company — Role  P1 2.0  gated
 ```
 
-**y** or **Enter** re-runs that one offer with the gate off. Nothing is
-re-scored: the pre-score and the fetched JD are already on disk, so the run picks
-up at Phase 2, and Phase 3 follows if the real evaluation clears the threshold.
-**n** or Backspace dismisses the question instead, which changes nothing in the
-pipeline (the row had already finished) and is recorded in
-`batch/p1-declined.tsv`. Deleting that line brings the question back.
+**y** re-runs that one offer with the gate off. Nothing is re-scored: the
+pre-score and the fetched JD are already on disk, so the run picks up at Phase 2,
+and Phase 3 follows if the real evaluation clears the threshold. **n** dismisses
+the question instead, which changes nothing in the pipeline (the row had already
+finished) and is recorded in `batch/state/declined.tsv`. Deleting that line
+brings the question back.
 
 <details>
 <summary><b>Every key</b> — the same reference <code>?</code> shows in the app</summary>
 
 | Key | Action |
 |-----|--------|
-| **←/→** or **1/2/3** | Switch tabs |
-| **↑/↓** | Walk every element top-to-bottom (tab → list → JD → URL → Add); ↑ past the top returns to the tab bar |
-| **→** | Hop from the JD box to **▶**; on a list row, walk its inline actions (the link, **see error · retry · debug** on a failed row, **proceed?** on a P1-gated one) |
-| **Tab / Shift-Tab** | Cycle input ↔ ▶ ↔ list |
-| **Enter** | Advance the JD → URL → Add form (enqueues); on a focused row action, fire it |
-| **o** | Open the result folder / report |
-| **a** | Mark the selected row **applied `>`** |
-| **x** | Mark the selected row **skip `-`** (mutually exclusive with applied) |
-| **r** · **p** · **u** | Follow-ups tab only: end the entry as *Rejected* (5 s to change your mind), advance it a stage, or undo — the pending rejection first, then the last nudge |
-| **y** · **n** | On a focused **proceed?**: evaluate the gated offer anyway, or dismiss the gate |
-| **?** | The full key reference, as an overlay; the next keypress closes it |
-| **/** | Start a slash command |
-| **Esc** | Clear the field / step out |
-| **q** | Quit (when not inside an input field) |
+| **←/→** or **h/l**, **1/2/3** | Switch tabs, from anywhere that is not a text field |
+| **↑/↓**, **PgUp/PgDn** | Move the cursor |
+| **Tab / Shift-Tab** | Queue: cycle the filters (All, Best, Attention, Applied). Activity: scans ⇄ applications |
+| **Enter** | Queue: open the CV folder; on a failed row, its error; on a gated row, what y and n do |
+| **o** | Queue: open the posting. Follow-ups: open the report |
+| **t** · **v** · **g** | Tailored text · skills alias review · fact-ledger review |
+| **a** | Toggle **applied `>`**; moves the tracker row Evaluated ⇄ Applied |
+| **x** | Toggle **skipped `-`** |
+| **y** · **n** | On a gated row: evaluate it anyway, or dismiss the gate |
+| **f** / **Ctrl-F** | Filter the list by letters of the label. Enter keeps it, Esc clears it |
+| **i** | Focus the composer to type |
+| **/** | Command palette: `scan`, `doctor`, `status` |
+| **r** · **s** · **p** | Queue: run or resume · stop after this stage · pause now |
+| **n** · **r** · **p** · **u** | Follow-ups: record a follow-up · reject (5 s to undo) · moved to the next stage · undo |
+| **< / >** | Activity: previous / next year |
+| **?** | The full key reference; the next keypress closes it |
+| **Esc** | Clear the find text, then the filter; close the reader |
+| **q** | Quit (not inside a text field); closes the reader |
 
 </details>
+
+[`docs/TUI.md`](docs/TUI.md) has the detail behind each screen.
 
 ---
 

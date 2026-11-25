@@ -36,19 +36,14 @@ type tab interface {
 	Badge() int
 }
 
-// showDayMsg asks the root to put the queue on a given day, as a DayKey. Sent by
-// the activity tab, which knows which day the cursor is on and nothing at all
-// about what the queue holds.
-type showDayMsg string
-
 type Model struct {
 	l     paths.Layout
 	cache *state.Cache
 	keys  globalKeys
 	help  help.Model
 
-	// queue is tabs[0], kept typed because the root already wires it by hand —
-	// the follow-up count below, and the day handoff in Update.
+	// queue is tabs[0], kept typed because the reader pane and the modal
+	// screens live on it and the root routes their messages there by hand.
 	queue *queueTab
 	// watch decides whether a poll has anything to re-read. It is the model's
 	// rather than the poll's because a Cmd runs in its own goroutine and is
@@ -74,21 +69,18 @@ type Model struct {
 
 func New(l paths.Layout) *Model {
 	c := state.NewCache()
-	q, fu := newQueueTab(l, c, goalsFor(l)), newFollowupsTab(l, c)
-	// The queue's stats pane shows the follow-up count, and only the follow-ups
-	// tab knows it. Bound as a function rather than copied into the snapshot: the
-	// two tabs load on different clocks, and a copy is a frame behind — the tab
-	// bar said (1) while the pane beneath it still said 0.
-	q.due = fu.Badge
+	g := goalsFor(l)
+	act := newActivityTab(l, c)
+	act.goals = g
 	m := &Model{
 		l: l, cache: c,
 		keys:    newGlobalKeys(),
 		help:    help.New(),
-		queue:   q,
 		watch:   newWatcher(),
-		tabs:    []tab{q, newActivityTab(l, c), fu},
 		fromTab: -1,
 	}
+	m.queue = newQueueTab(l, c, g)
+	m.tabs = []tab{m.queue, act, newFollowupsTab(l, c)}
 	return m
 }
 
@@ -112,9 +104,7 @@ func (m *Model) Update(raw tea.Msg) (tea.Model, tea.Cmd) {
 	switch t := raw.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = t.Width, t.Height
-		// Minus the footer's gutter, so help truncates at the column the hint
-		// actually ends at rather than one past it.
-		m.help.SetWidth(max(1, t.Width-4))
+		m.help.SetWidth(max(1, t.Width-2))
 		m.resizeTabs()
 		return m, nil
 
@@ -147,16 +137,6 @@ func (m *Model) Update(raw tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(pollCmd(m.l, m.cache, m.watch), tickCmd(animating))
 		}
 		return m, tickCmd(animating)
-
-	case showDayMsg:
-		// The switch is the queue's call, not the activity tab's: a day with
-		// nothing in it says so and leaves you where you were, rather than
-		// dropping you into a list that does not contain what you asked for.
-		cmd, ok := m.queue.focusDay(string(t))
-		if ok {
-			m.setTab(0)
-		}
-		return m, cmd
 
 	case detailMsg:
 		// Routed to the queue rather than delegated to the active tab. The
@@ -197,6 +177,12 @@ func (m *Model) Update(raw tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	key, isKey := raw.(tea.KeyPressMsg)
+	// Caps Lock or a switched layout must not stop a shortcut. One rewrite
+	// here, before any tab sees the key, rather than one per binding.
+	if isKey && !(m.active == 0 && m.queue.typing()) {
+		key = asUS(key)
+		raw = key
+	}
 
 	// The help overlay is closed by the next keypress — Ctrl-C excepted, since
 	// a help screen must not trap a quit.
@@ -244,10 +230,6 @@ func (m *Model) globalKey(k tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(k, m.keys.Tab3):
 		m.setTab(2)
 		return nil
-	case key.Matches(k, m.keys.Stop):
-		return stopRunner(m.l)
-	case key.Matches(k, m.keys.Pause):
-		return pauseRunner(m.l)
 	}
 	return nil
 }
@@ -263,40 +245,28 @@ func (m *Model) setNote(n msg) {
 	m.noteAt = time.Now()
 }
 
-// bodyHeight is the screen minus the chrome: the tab bar and the footer. The
-// bordered frame is part of the body, not chrome around it.
+// bodyHeight is the screen minus the chrome: the header, the rule under it when
+// there is room for one, and the footer.
 //
 // Read by both resizeTabs and View, so the height a tab is given is the height
 // it is drawn into. Two expressions is how those drift.
 func (m *Model) bodyHeight() int {
-	return max(1, m.height-lipgloss.Height(m.tabBar())-1)
+	return max(1, m.height-2-m.gutter())
 }
 
-// framed reports whether there is room to spend two rows and two columns on a
-// border. Below that it costs more than it gives — the same trade the stats pane
-// makes on width, and the reason a four-row terminal still renders something
-// usable rather than a box with no room inside it.
-func (m *Model) framed() bool { return m.height >= 8 && m.width >= 24 }
-
-// insetW and insetH are what a tab actually gets to draw on: the frame minus its
-// border and its horizontal padding, or the whole body when there is no frame.
-func (m *Model) insetW() int {
-	if m.framed() {
-		return max(1, m.width-4)
+// gutter is one when there is room to spend a row on the rule and a column
+// either side of the body, zero when there is not. Below that the chrome costs
+// more than it gives, and a four-row terminal still renders something usable.
+func (m *Model) gutter() int {
+	if m.height >= 8 && m.width >= 24 {
+		return 1
 	}
-	return max(1, m.width)
-}
-
-func (m *Model) insetH() int {
-	if m.framed() {
-		return max(1, m.bodyHeight()-2)
-	}
-	return m.bodyHeight()
+	return 0
 }
 
 func (m *Model) resizeTabs() {
 	for _, tb := range m.tabs {
-		tb.setSize(m.insetW(), m.insetH())
+		tb.setSize(max(1, m.width-2*m.gutter()), m.bodyHeight())
 	}
 }
 
@@ -312,23 +282,22 @@ func (m *Model) View() tea.View {
 	} else {
 		body = m.tabs[m.active].View()
 	}
-	// The body is held to exactly the frame it was allotted — padded when it
+	// The body is held to exactly the space it was allotted — padded when it
 	// draws less, truncated when it draws more. Both halves matter and neither
 	// tab can do it for itself: an empty queue drew three lines and left the
 	// hints stranded mid-screen, while a short terminal drew ten into five and
 	// pushed the footer off the bottom.
 	h := m.bodyHeight()
-	frame := lipgloss.NewStyle().Height(h).MaxHeight(h).Render(body)
-	if m.framed() {
-		frame = styBox.Width(m.width).Height(h).
-			MaxWidth(m.width).MaxHeight(h).Render(body)
+	parts := []string{m.header()}
+	if m.gutter() > 0 {
+		parts = append(parts, styDim.Render(strings.Repeat("─", m.width)))
 	}
+	parts = append(parts,
+		lipgloss.NewStyle().Padding(0, m.gutter()).Width(m.width).Height(h).
+			MaxWidth(m.width).MaxHeight(h).Render(body),
+		m.footer())
 
-	v := tea.NewView(clampWidth(lipgloss.JoinVertical(lipgloss.Left,
-		m.tabBar(),
-		frame,
-		m.footer(),
-	), m.width))
+	v := tea.NewView(clampWidth(lipgloss.JoinVertical(lipgloss.Left, parts...), m.width))
 	// v2 declares the terminal mode on the view rather than as a program
 	// option, so the alt screen lives here.
 	v.AltScreen = true
@@ -355,60 +324,110 @@ func clampWidth(s string, w int) string {
 	return strings.Join(lines, "\n")
 }
 
-// tabBar is centred over the frame: three labels with a wide gap, the active one
-// bold and gold, the rest dim.
+// header is the one line of chrome: the tabs on the left, what the pipeline is
+// doing on the right. The run belongs here rather than on the queue because it
+// goes on whichever tab is showing.
 //
-// Bold and coloured marks "you are here" — deliberately not underlined, so it
-// does not read as a focused menu selection. Widget focus is a separate thing
-// and starts at none.
-func (m *Model) tabBar() string {
+// The wordmark is the first thing to go when the line is short, the run status
+// the second; the tabs are the part that is navigation.
+func (m *Model) header() string {
 	parts := make([]string, 0, len(m.tabs))
 	for i, tb := range m.tabs {
-		label := fmt.Sprintf("%d %s", i+1, strings.ToUpper(tb.Title()))
+		t := tb.Title()
+		label := strings.ToUpper(t[:1]) + t[1:]
 		if i == m.active {
 			label = styTabOn.Render(label)
 		} else {
 			label = styTabOff.Render(label)
 		}
 		if b := tb.Badge(); b > 0 {
-			label += styAccent.Render(fmt.Sprintf(" (%d)", b))
+			label += " " + styAccent.Render(fmt.Sprint(b))
 		}
 		parts = append(parts, label)
 	}
-	return lipgloss.PlaceHorizontal(m.width, lipgloss.Center,
-		strings.Join(parts, "    "))
+	tabs := strings.Join(parts, "   ")
+	pad := strings.Repeat(" ", m.gutter())
+	w := m.width - 2*m.gutter()
+
+	left, right := styHeading.Render("snipe")+"    "+tabs, m.runStatus()
+	if lipgloss.Width(left)+2+lipgloss.Width(right) > w {
+		left = tabs
+	}
+	if lipgloss.Width(left)+2+lipgloss.Width(right) > w {
+		return pad + truncate(left, w)
+	}
+	return pad + spread(left, right, w)
+}
+
+// runStatus is the pipeline in a few words: whether a run holds the lock, how
+// much is queued behind it, and what a stopped run left half done.
+func (m *Model) runStatus() string {
+	var parts []string
+	if m.snap.running {
+		parts = append(parts, styAccent.Render(spinnerFrames[m.frame%len(spinnerFrames)]+" running"))
+	}
+	if n := len(m.snap.queue); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d queued", n))
+	}
+	if n := len(m.snap.paused); n > 0 {
+		parts = append(parts, styWarn.Render(fmt.Sprintf("%d paused", n)))
+	}
+	if len(parts) == 0 {
+		return styDim.Render("idle")
+	}
+	return strings.Join(parts, styDim.Render(" · "))
 }
 
 // footer carries the contextual hint on the left and the last keypress's
 // feedback on the right. Both come from one place: the hint is rendered from
 // the focused component's own bindings, so it cannot drift from what the keys
 // actually do.
+//
+// The message is the answer to what was just pressed, so it is never cut for
+// the hint: the hint gives up bindings to make room.
 func (m *Model) footer() string {
-	hint := m.help.ShortHelpView(append(m.tabs[m.active].ShortHelp(), m.keys.Help))
-	right := ""
-	if m.note.text != "" {
-		if m.note.isErr {
-			right = styErr.Render(m.note.text)
-		} else {
-			right = styFaint.Render(m.note.text)
-		}
-	}
-	// Two columns of gutter, so the hint starts under the frame's own padding
-	// rather than under its border.
-	w := m.width - 4
+	pad := strings.Repeat(" ", m.gutter())
+	w := m.width - 2*m.gutter()
 	if w < 1 {
 		return ""
 	}
-	gap := w - lipgloss.Width(hint) - lipgloss.Width(right)
-	if gap < 1 {
-		// Narrow window: the message wins — it is the answer to what was just
-		// pressed, and the hint is one `?` away.
-		if right != "" {
-			return "  " + truncate(right, w)
-		}
-		return "  " + truncate(hint, w)
+	if m.note.text == "" {
+		return pad + m.hint(w)
 	}
-	return "  " + hint + strings.Repeat(" ", gap) + right
+	sty := styFaint
+	if m.note.isErr {
+		sty = styErr
+	}
+	right := sty.Render(truncate(m.note.text, w))
+	hint := m.hint(w - lipgloss.Width(right) - 2)
+	if hint == "" {
+		return pad + right
+	}
+	return pad + spread(hint, right, w)
+}
+
+// hint is as many of the active tab's bindings as fit in room, always ending in
+// "? keys", the one that explains the rest.
+//
+// bubbles' help truncates to a width too, but lets a binding through whenever
+// its ellipsis would not fit, which is the narrow terminal this is for.
+func (m *Model) hint(room int) string {
+	h := m.help
+	h.SetWidth(0) // one binding at a time, never truncated
+	last := h.ShortHelpView([]key.Binding{m.keys.Help})
+	if lipgloss.Width(last) > room {
+		return ""
+	}
+	sep := h.Styles.ShortSeparator.Inline(true).Render(h.ShortSeparator)
+	out := ""
+	for _, b := range m.tabs[m.active].ShortHelp() {
+		item := h.ShortHelpView([]key.Binding{b}) + sep
+		if !b.Enabled() || lipgloss.Width(out+item+last) > room {
+			break
+		}
+		out += item
+	}
+	return out + last
 }
 
 // helpView is the ? overlay: every binding the active tab knows about, plus the
@@ -416,7 +435,7 @@ func (m *Model) footer() string {
 // list to maintain.
 func (m *Model) helpView() string {
 	groups := append(m.tabs[m.active].FullHelp(), []key.Binding{
-		m.keys.PrevTab, m.keys.NextTab, m.keys.Stop, m.keys.Pause, m.keys.Quit,
+		m.keys.PrevTab, m.keys.NextTab, m.keys.Tab1, m.keys.Tab2, m.keys.Tab3, m.keys.Quit,
 	})
 	return m.help.FullHelpView(groups)
 }

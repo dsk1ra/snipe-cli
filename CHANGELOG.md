@@ -116,9 +116,32 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 - Phase 1's `north_star` is looked up from the archetype's tier, as Phase 2's
   is. Against the 18 rated offers Phase 1 orders 52 of 83 pairs, where it
   ordered 47: 2 more from the lookup and 3 from the embedder leaving the GPU.
+- The TUI is redesigned around one list. The bordered frame is gone: a header
+  line holds `snipe`, the three tabs (the follow-ups tab carries the count of
+  urgent and overdue entries) and what the pipeline is doing (`idle`,
+  `running`, `N queued`, `N paused`), and the footer names the keys of whatever is
+  focused and ends in `? keys`. The queue opens with the cursor on the newest row,
+  with no focus to enter first. Offers are grouped by day under four filters with
+  counts (All, Best for today's evals at 4.0 or above, Applied, Attention), cycled
+  with `tab`, and each row is a
+  marker, the score and a few words only when it has something to say. One key does
+  one thing: `enter` opens the CV folder (or a failed row's error), `o` the
+  posting, `t` the tailored text, `v` the skills review, `a` and `x` the applied
+  and skipped marks, `y` and `n` answer a gated row, `r` runs, `s` stops, `p`
+  pauses, `f` filters by the letters of a label. A paste anywhere on the queue
+  fills the single composer line, as the link if it is one token with a scheme and
+  a host and as the job description otherwise, and `enter` adds it without
+  starting a run. `/` opens a palette (`scan`, `doctor`, `status`) on that line.
+  A failed row's error opens in the reader, where `r` retries and `d` opens the
+  input to edit. The activity tab is the year heatmap with today's goals and the
+  lifetime counts under it, and the follow-ups tab records a follow-up with `n`.
+  Today's goal counts also show on the queue's filter row.
 
 ### Fixed
 
+- A posting that returned 404 or 403 kept its `p1.fetch` checkpoint marked in
+  flight, so `snipe status` and the TUI header counted it as paused for good.
+  Phase 1 now drops the checkpoint once it records the offer as unavailable.
 - `batch/bench-tools/rho.mjs` crashed on an undefined `dirs` whenever it was run
   from the command line.
 - The three model gates all ran the oracle from paths that no longer resolve.
@@ -139,9 +162,6 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   so a tracker row cannot depend on an argument.
 - `TestLadderProducesAOnePagePDF`, the only check that the emitted `.tex`
   compiles, looked for one hardcoded past application and skipped itself
-- A posting that returned 404 or 403 kept its `p1.fetch` checkpoint marked in
-  flight, so `snipe status` and the TUI header counted it as paused for good.
-  Phase 1 now drops the checkpoint once it records the offer as unavailable.
   everywhere else.
 - The demo fixture wrote a real person's name into a PDF filename while seeding
   a profile that calls the candidate "A. Candidate".
@@ -222,6 +242,14 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   since it still carries a fifth of the score.
 - `scripts/import-data.sh`. It copied the user layer out of the Node checkout,
   and its own guard refuses when source and destination are the same tree.
+- The TUI's retired screens and keys: the left Stats and Goals pane on the queue,
+  the boxed job-description field with its separate URL field and the Add and
+  `▶` buttons, walking a row's inline actions with `←`/`→` (`tailor | link`,
+  `see error | retry | debug`, `proceed? | link`), the unfocused tab-level state
+  and `tab` cycling inputs, `▶` and the list, the activity tab's month view,
+  hourly day view, cell cursor and "open this day in the queue", `enter` as the
+  follow-up key on the follow-ups tab (now `n`), and `s` and `p` as global keys
+  (they work on the queue tab only).
 
 ## [0.6.0] - 2026-08-26
 

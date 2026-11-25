@@ -34,7 +34,7 @@ func ledgerFixture() *ledger.Ledger {
 }
 
 // openLedgerTab saves the fixture where the layout says and opens the screen the
-// way L does.
+// way g does.
 func openLedgerTab(t *testing.T) (*queueTab, paths.Layout) {
 	t.Helper()
 	home := t.TempDir()
@@ -44,9 +44,9 @@ func openLedgerTab(t *testing.T) (*queueTab, paths.Layout) {
 	}
 	q := newQueueTab(l, state.NewCache(), config.Goals{})
 	q.setSize(100, 30)
-	lpress(t, q, "L")
+	lpress(t, q, "g")
 	if q.ledger == nil {
-		t.Fatal("L did not open the screen")
+		t.Fatal("g did not open the screen")
 	}
 	return q, l
 }
@@ -293,7 +293,7 @@ func TestLedgerFramingsAndFlagged(t *testing.T) {
 	}
 }
 
-// Keys at the root's level: L opens, esc and q close, and q keeps its meaning of
+// Keys at the root's level: g opens, esc and q close, and q keeps its meaning of
 // quit only once the screen is gone.
 func TestLedgerKeys(t *testing.T) {
 	q, _ := openLedgerTab(t)
@@ -301,7 +301,7 @@ func TestLedgerKeys(t *testing.T) {
 	if q.ledger != nil {
 		t.Error("esc did not close the screen")
 	}
-	lpress(t, q, "L")
+	lpress(t, q, "g")
 	lpress(t, q, "q")
 	if q.ledger != nil {
 		t.Error("q did not close the screen")
@@ -309,7 +309,7 @@ func TestLedgerKeys(t *testing.T) {
 	if handled, _ := q.Update(keyMsg("q")); handled {
 		t.Error("q with the screen closed should fall through to quit")
 	}
-	lpress(t, q, "L")
+	lpress(t, q, "g")
 	if handled, _ := q.Update(keyMsg("ctrl+c")); handled {
 		t.Error("ctrl+c must never be trapped")
 	}
@@ -327,7 +327,7 @@ func TestLedgerMissingFile(t *testing.T) {
 	l := paths.Layout{Home: home, Code: home}
 	q := newQueueTab(l, state.NewCache(), config.Goals{})
 	q.setSize(100, 30)
-	_, cmd := q.Update(keyMsg("L"))
+	_, cmd := q.Update(keyMsg("g"))
 	_, cmd = q.Update(cmd())
 	if e, ok := cmd().(msg); !ok || !e.isErr {
 		t.Fatal("a missing ledger said nothing")
@@ -352,8 +352,8 @@ func TestLedgerView(t *testing.T) {
 }
 
 // A terminal that reports keys without their text sends shift+l for L, and
-// one that drops the modifier sends l, which is next tab. g is the key that
-// survives both.
+// one that drops the modifier sends l, which is next tab — as does Caps Lock,
+// which asUS folds. g is the key that survives all three.
 func TestLedgerOpensOnG(t *testing.T) {
 	for _, k := range []tea.KeyPressMsg{keyMsg("g"), {Code: 'l', Mod: tea.ModShift}} {
 		home := t.TempDir()

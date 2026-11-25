@@ -14,13 +14,15 @@ import (
 	"github.com/dsk1ra/snipe-cli/internal/state"
 )
 
-// A render pass over every tab at several sizes. It asserts little beyond "does
-// not panic and does not overflow", which is most of what goes wrong in a
-// terminal UI: an index off the end of a row's actions, a negative width in a
-// repeat, a division by a zero cell count.
-func TestRenderEveryTabAtEverySize(t *testing.T) {
-	m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
+// renderSizes are a wide terminal, a laptop one, a quarter screen, and the
+// absurd. A quarter-screen terminal is the normal case here, not the edge case.
+var renderSizes = [][2]int{{150, 38}, {80, 20}, {40, 10}, {20, 5}}
 
+// boxChars are the frame the design no longer has.
+const boxChars = "╭╮╰╯│"
+
+// mixedSnapshot is one of everything, with a run active.
+func mixedSnapshot() snapshot {
 	rows := map[int]state.Row{
 		1: {ID: 1, P1Status: state.P1Scored, P1Score: "4.4", P2Status: state.P2Evaled, ReportNum: "078", P3Status: state.P3Completed},
 		2: {ID: 2, P1Status: state.P1Scored, P1Score: "2.0", P2Status: state.P2Gated, P3Status: state.P3Skipped},
@@ -39,21 +41,78 @@ func TestRenderEveryTabAtEverySize(t *testing.T) {
 	s.queue = []int{6, 7}
 	s.stats = state.Lifetime(rows)
 	s.avg, s.avgOK = 3.4, true
+	return s
+}
 
-	// A quarter-screen terminal is the normal case here, not the edge case.
-	for _, size := range [][2]int{{40, 12}, {80, 24}, {200, 60}, {20, 6}} {
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+// A render pass over every tab at several sizes: the whole screen stays inside
+// the terminal, the footer is its last line, and there is no frame. Most of what
+// goes wrong in a terminal UI is an index off the end, a negative width in a
+// repeat, or a division by a zero cell count.
+func TestRenderEveryTabAtEverySize(t *testing.T) {
+	m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
+	s := mixedSnapshot()
+
+	for _, size := range renderSizes {
+		w, h := size[0], size[1]
+		m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 		m.Update(snapshotMsg(s))
 		for tab := 0; tab < 3; tab++ {
 			m.setTab(tab)
 			view := m.View().Content
-			for i, line := range strings.Split(view, "\n") {
-				if w := lineWidth(line); w > size[0] {
-					t.Errorf("%dx%d tab %d line %d is %d cols wide: %q",
-						size[0], size[1], tab, i, w, line)
+			lines := strings.Split(view, "\n")
+			if len(lines) != h {
+				t.Errorf("%dx%d tab %d: %d lines, want %d", w, h, tab, len(lines), h)
+				continue
+			}
+			for i, line := range lines {
+				if got := lineWidth(line); got > w {
+					t.Errorf("%dx%d tab %d line %d is %d cols wide: %q", w, h, tab, i, got, line)
 				}
 			}
+			if strings.ContainsAny(view, boxChars) {
+				t.Errorf("%dx%d tab %d: a box-drawing frame is back:\n%s", w, h, tab, view)
+			}
+			// Non-blank is the point: a stranded footer leaves blank rows below it.
+			last := strings.TrimRight(lines[h-1], " ")
+			if last == "" {
+				t.Errorf("%dx%d tab %d: last row is blank", w, h, tab)
+			}
+			if foot := strings.TrimRight(m.footer(), " "); lipgloss.Width(foot) <= w && last != foot {
+				t.Errorf("%dx%d tab %d: last row is not the footer:\n got %q\nwant %q", w, h, tab, last, foot)
+			}
 		}
+	}
+}
+
+// The header is one line: the wordmark, the three titles with the active one
+// marked, and the run on the right. A rule follows it only where there is room.
+func TestTheHeaderNamesTheTabsAndTheRun(t *testing.T) {
+	m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	head := func() string { return stripANSI(strings.Split(m.View().Content, "\n")[0]) }
+	for _, want := range []string{"snipe", "Queue", "Activity", "Follow-ups", "idle"} {
+		if !strings.Contains(head(), want) {
+			t.Errorf("the idle header %q lacks %q", head(), want)
+		}
+	}
+	m.Update(snapshotMsg(mixedSnapshot()))
+	for _, want := range []string{"running", "2 queued"} {
+		if !strings.Contains(head(), want) {
+			t.Errorf("the busy header %q lacks %q", head(), want)
+		}
+	}
+	if strings.Contains(head(), "idle") {
+		t.Error("the header says idle while a run holds the lock")
+	}
+
+	rule := strings.Split(m.View().Content, "\n")[1]
+	if strings.Trim(stripANSI(rule), "─") != "" {
+		t.Errorf("line 2 is %q, want the rule under the header", rule)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 20, Height: 5})
+	if rule := strings.Split(m.View().Content, "\n")[1]; strings.Contains(rule, "─") {
+		t.Errorf("a 5-row terminal spent a line on the rule: %q", rule)
 	}
 }
 
@@ -94,27 +153,18 @@ func lineWidth(s string) int {
 	return n
 }
 
-// Walking every action on every row kind, then firing each, must not panic — the
-// side effects are all guarded by "does this exist" checks rather than by the
-// caller happening to be on a valid stop.
-func TestWalkAndFireEveryStop(t *testing.T) {
-	rows := map[int]state.Row{
-		1: {ID: 1, P1Status: state.P1Scored, P2Status: state.P2Evaled, ReportNum: "078", P3Status: state.P3Completed},
-		2: {ID: 2, P1Status: state.P1Scored, P1Score: "2.0", P2Status: state.P2Gated},
-		3: {ID: 3, P2Status: state.P2Failed},
-		4: {ID: 4, P1Status: state.P1Unavailable},
-	}
+// Every row key on every kind of row must not panic — the side effects are all
+// guarded by "does this exist" checks rather than by the caller happening to be
+// on a valid row. The commands are built and dropped: running them would open a
+// browser or spawn a run.
+func TestEveryRowKeyOnEveryKindOfRow(t *testing.T) {
+	rows := map[int]state.Row{1: doneRow(1), 2: gatedRow(2), 3: failedRow(3), 4: {ID: 4, P1Status: state.P1Unavailable}, 5: flightRow(5), 6: {ID: 6}}
 	q := newTestQueue(t, snap(rows, map[int]state.Offer{1: {ID: 1, URL: "https://example.test/a"}}))
-	q.setFocus(fList)
-	for i := range q.snap.session {
-		q.cursor = i
-		for act := 0; act < q.current().stops(); act++ {
-			q.act = act
-			// The command is not run — that would open a browser — but building
-			// it exercises every lookup the action does.
-			if cmd := q.fire(); cmd != nil {
-				_ = cmd
-			}
+	for i := range q.visible {
+		for _, k := range []string{"enter", "o", "t", "v", "a", "x", "y", "n", "r", "g"} {
+			q.cursor = i
+			q.detailOpen, q.review, q.tailor, q.ledger = false, nil, nil, nil
+			press(q, k)
 		}
 	}
 }
@@ -137,10 +187,9 @@ func TestFrameFillsTheScreenWithTheFooterLast(t *testing.T) {
 				t.Errorf("%dx%d tab %d: %d lines, want %d", size.w, size.h, tab, len(lines), size.h)
 				continue
 			}
-			// Non-blank is the whole point: a stranded footer leaves blank rows
-			// BELOW it. At a comfortable size it must be the footer verbatim; at
-			// a cramped one clampWidth has had to shorten the padded row, so only
-			// the invariant survives.
+			// At a comfortable size it must be the footer verbatim; at a cramped
+			// one clampWidth has had to shorten the padded row, so only the
+			// invariant survives.
 			last := strings.TrimRight(lines[len(lines)-1], " ")
 			if last == "" {
 				t.Errorf("%dx%d tab %d: last row is blank", size.w, size.h, tab)
@@ -149,17 +198,9 @@ func TestFrameFillsTheScreenWithTheFooterLast(t *testing.T) {
 				t.Errorf("%dx%d tab %d: last row is not the footer:\n got %q\nwant %q",
 					size.w, size.h, tab, last, m.footer())
 			}
-			for i, l := range lines {
-				if lipgloss.Width(l) > size.w {
-					t.Errorf("%dx%d tab %d: row %d is %d wide", size.w, size.h, tab, i, lipgloss.Width(l))
-				}
-			}
-			// The border is spent only where there is room for it. A four-row
-			// terminal that draws one costs two of its four rows on decoration
-			// and has nothing left to decorate.
-			bordered := strings.Contains(lines[1], "╭")
-			if want := m.framed(); bordered != want {
-				t.Errorf("%dx%d tab %d: bordered=%v, want %v", size.w, size.h, tab, bordered, want)
+			// The rule and the side padding are spent only where there is room.
+			if rule := strings.Contains(lines[1], "─"); rule != (m.gutter() == 1) {
+				t.Errorf("%dx%d tab %d: rule=%v with gutter %d", size.w, size.h, tab, rule, m.gutter())
 			}
 		}
 	}
@@ -175,23 +216,23 @@ func TestColumnsLineUp(t *testing.T) {
 	// deliberately multi-byte — an offset counted in bytes rather than display
 	// columns reports a false misalignment for exactly these rows.
 	cells := []rowCells{
-		{marker: "✓", mark: "  ", label: "x", score: "S", actions: "A"},
-		{marker: "·", mark: " >", label: strings.Repeat("y", 40), score: "SSSSS", actions: "AAAA"},
-		{marker: "✗", mark: " -", label: strings.Repeat("z", 200), score: "S", actions: "A"},
+		{marker: "✓", mark: "  ", label: "x", score: "S", note: "N"},
+		{marker: "·", mark: " >", label: strings.Repeat("y", 40), score: "SSSSS", note: "NNNN"},
+		{marker: "✗", mark: " -", label: strings.Repeat("z", 200), score: "S", note: "N"},
 	}
 	const w = 100
 	lines := layoutRows(cells, w, false)
 	show := func() string { return "\n" + strings.Join(lines, "\n") }
 
-	// Both remaining columns are right-aligned, so it is their RIGHT edge that
-	// lines up.
+	// The score is right-aligned, so it is its RIGHT edge that lines up; the
+	// note is left-aligned, so its start does.
 	edges := []struct {
 		name     string
 		sentinel string
 		content  func(rowCells) string // non-nil for a right-aligned column
 	}{
 		{"score", "S", func(c rowCells) string { return c.score }},
-		{"actions", "A", func(c rowCells) string { return c.actions }},
+		{"note", "N", nil},
 	}
 
 	for _, e := range edges {
@@ -222,17 +263,28 @@ func TestColumnsLineUp(t *testing.T) {
 
 // A column no row uses costs nothing, and the space goes to the label — which
 // is the field that actually wants it, since it is the one being truncated.
+// A wide terminal must not carry the score a hundred columns away from the
+// company it belongs to.
+func TestTheLabelColumnStopsGrowing(t *testing.T) {
+	row := stripANSI(layoutRows([]rowCells{
+		{marker: "✓", mark: "  ", label: "Acme — Engineer", score: "4.8"},
+	}, 200, true)[0])
+	if at := lipgloss.Width(row[:strings.Index(row, "4.8")]); at > 5+maxLabelW+2 {
+		t.Errorf("the score starts at column %d, want it within %d", at, 5+maxLabelW+2)
+	}
+}
+
 func TestAnUnusedColumnWidensTheLabel(t *testing.T) {
 	// Long enough that it is still truncated with the score column GONE —
 	// otherwise the ellipsis this measures is not there to find.
 	long := strings.Repeat("a company name far too long for any sensible column ", 3)
 	row := func(score string) string {
 		return stripANSI(layoutRows([]rowCells{
-			{marker: "✓", mark: "  ", label: long, score: score, actions: "link"},
-		}, 80, false)[0])
+			{marker: "✓", mark: "  ", label: long, score: score, note: "gated"},
+		}, 60, false)[0]) // narrow enough that neither label reaches maxLabelW
 	}
 	// The label is what gets truncated, so the ellipsis is where the extra room
-	// shows up: the actions stay pinned to the right edge either way.
+	// shows up.
 	shown := func(line string) int { return strings.Index(line, "…") }
 
 	with, without := row("P2 4.8"), row("")
@@ -256,17 +308,13 @@ func columnOf(line, sentinel string) int {
 	return lipgloss.Width(plain[:i])
 }
 
-// The actions column does not resize as the cursor moves.
-//
-// A focused row shows its routine actions whatever the width — they are what →
-// is about to walk. If the column were sized to whichever row happens to be
-// focused, moving between a row offering "proceed? | link" and one offering
-// "skills | link" would shift every label on screen by two columns.
-func TestTheActionsColumnHoldsStillWhileNavigating(t *testing.T) {
+// The label column does not resize as the cursor moves: the bar is a column of
+// its own, and the cursor's label is bold, not wider.
+func TestTheColumnsHoldStillWhileNavigating(t *testing.T) {
 	const w = 64
 	rows := []rowCells{
-		{marker: "✓", mark: "  ", label: "a done row with a long enough name", score: "4.8", routine: "skills | link"},
-		{marker: "·", mark: "  ", label: "a gated row with a long enough name", score: "P1 2.4", actions: "proceed?", routine: "link"},
+		{marker: "✓", mark: "  ", label: "a done row with a long enough name", score: "4.8", note: "applied 14 Nov"},
+		{marker: "·", mark: "  ", label: "a gated row with a long enough name", score: "P1 2.4", note: "gated"},
 	}
 
 	widths := map[int]bool{}
@@ -282,77 +330,76 @@ func TestTheActionsColumnHoldsStillWhileNavigating(t *testing.T) {
 	}
 }
 
-// Narrow enough, and the routine actions give way to the label. They are the
-// same two words on almost every row and one keystroke away; a company name
-// truncated to nothing is not recoverable by any keystroke.
-func TestRoutineActionsYieldToTheLabel(t *testing.T) {
+// Narrow enough, and the note gives way to the label. A company name truncated
+// to nothing is not recoverable by any keystroke; the glyph already says what
+// the note does.
+func TestTheNoteYieldsToTheLabel(t *testing.T) {
 	rows := []rowCells{
-		{marker: "✓", mark: "  ", label: "Information Tech Consultants Ltd — Java Developer", score: "4.8", routine: "skills | link"},
-		{marker: "·", mark: "  ", label: "Engine by Starling — Staff Software Engineer", score: "P1 2.4", actions: "proceed?", routine: "link"},
+		{marker: "✗", mark: "  ", label: "Information Tech Consultants Ltd — Java Developer", score: "4.8", note: "failed in p2"},
 	}
 	wide := stripANSI(layoutRows(rows, 120, false)[0])
-	narrow := stripANSI(layoutRows(rows, 56, false)[0])
+	narrow := stripANSI(layoutRows(rows, 50, false)[0])
 
-	if !strings.Contains(wide, "skills") {
-		t.Errorf("a wide window dropped the routine actions:\n%s", wide)
+	if !strings.Contains(wide, "failed in p2") {
+		t.Errorf("a wide window dropped the note:\n%s", wide)
 	}
-	if strings.Contains(narrow, "skills") {
-		t.Errorf("a narrow window kept them at the label's expense:\n%s", narrow)
-	}
-	// The row that is asking a question keeps its action at every width.
-	if !strings.Contains(stripANSI(layoutRows(rows, 56, false)[1]), "proceed?") {
-		t.Error("a gated row lost the one action that is a question")
+	if strings.Contains(narrow, "failed in p2") {
+		t.Errorf("a narrow window kept it at the label's expense:\n%s", narrow)
 	}
 }
 
-// Exactly one action on the whole list is ever shown as focused.
-//
-// The action index is per-list, not per-row, so "is this the focused action"
-// has to be asked together with "is this the focused row". Asking only the
-// first lit up the same slot on every row at once: with the cursor on one
-// row's "skills", every other row's first action was inverted too.
-func TestOnlyTheCursorsActionIsHighlighted(t *testing.T) {
-	rows := map[int]state.Row{}
-	offers := map[int]state.Offer{}
-	labels := map[int]string{}
-	var sess []int
-	for id := 1; id <= 5; id++ {
-		rows[id] = state.Row{ID: id, P1Status: state.P1Scored, P1Score: "4.0",
-			P2Status: state.P2Evaled, ReportNum: "07" + strconv.Itoa(id), P3Status: state.P3Completed}
-		offers[id] = state.Offer{ID: id, URL: "https://example.test/x"}
-		labels[id] = "Company " + strconv.Itoa(id) + " — Some Role"
-		sess = append(sess, id)
-	}
-	s := snapshot{rows: rows, offers: offers, labels: labels, session: sess, scores: map[int]float64{}}
-
-	q := newQueueTab(paths.Layout{Home: t.TempDir(), Code: t.TempDir()}, state.NewCache(), config.DefaultGoals)
-	q.setSize(110, 20)
-	q.setSnapshot(s)
-	// listView windows against this, and it is queuePane that normally sets it.
-	// Left at zero the window is one row, and a bug that lights up every row
-	// has only one row to light up.
-	q.listWindow = len(sess) + 4 // the indicator rows and the day heading
-	q.setFocus(fList)
-	q.cursor = 2
-
-	// Walk every action slot, including the row body.
-	for act := 0; act <= 2; act++ {
-		q.act = act
-		lit := 0
-		for _, line := range strings.Split(q.listView(110), "\n") {
-			lit += strings.Count(line, "\x1b[7m")
+// Exactly one row on the whole list carries the cursor bar, and it is the row
+// under the cursor — at every size, for every position.
+func TestOnlyTheCursorsRowCarriesTheBar(t *testing.T) {
+	q := newDatedQueue(t, []int{2, 2, 1, 0, 0}, 12)
+	for _, at := range []int{0, 2, 4} {
+		q.cursor = at
+		bars := 0
+		for _, line := range strings.Split(stripANSI(q.View()), "\n") {
+			if strings.Contains(line, "▌") {
+				bars++
+				if !strings.Contains(line, "Company "+strconv.Itoa(at+1)+" ") {
+					t.Errorf("cursor %d: the bar is on %q", at, line)
+				}
+			}
 		}
-		if lit > 1 {
-			t.Errorf("act=%d: %d highlighted spans across the list, want at most 1", act, lit)
+		if bars != 1 {
+			t.Errorf("cursor %d: %d rows carry the bar, want exactly one", at, bars)
+		}
+	}
+}
+
+// In the rendered list, every row's score starts at the same display column.
+func TestTheScoreColumnLinesUpInTheRenderedList(t *testing.T) {
+	q := newDatedQueue(t, []int{2, 2, 1, 0, 0}, 12)
+	for _, lines := range [][]string{strings.Split(stripANSI(q.View()), "\n")} {
+		want := -1
+		for _, l := range lines {
+			if !strings.Contains(l, "Company ") {
+				continue
+			}
+			at := columnOf(l, "4.0")
+			if at < 0 {
+				t.Fatalf("a row without its score: %q", l)
+			}
+			if want < 0 {
+				want = at
+			}
+			if at != want {
+				t.Errorf("score at column %d, other rows at %d: %q", at, want, l)
+			}
+		}
+		if want < 0 {
+			t.Fatal("no rows rendered")
 		}
 	}
 }
 
 // A pasted job link is 400 columns of tracking parameters. The queue pane is
 // rendered at a Width that WRAPS rather than cuts, so an untruncated one added
-// five rows to a pane whose height was already spent — and what MaxHeight then
-// clipped off the bottom was the Add button and the frame's own border.
-func TestALongURLDoesNotPushTheComposerOffTheFrame(t *testing.T) {
+// rows to a pane whose height was already spent — and what MaxHeight then
+// clipped off the bottom was the composer.
+func TestALongURLDoesNotPushTheComposerOffTheScreen(t *testing.T) {
 	long := "https://www.linkedin.com/jobs/search-results/?currentJobId=4457808322&eBP=" +
 		strings.Repeat("CwEAAAGgKV1HLNRHRwdqGmIq5aWol", 12)
 
@@ -360,7 +407,7 @@ func TestALongURLDoesNotPushTheComposerOffTheFrame(t *testing.T) {
 		m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
 		m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
 		q := m.tabs[0].(*queueTab)
-		q.url.SetValue(long)
+		q.link = long
 		q.jd.SetValue(strings.Repeat("x", 1884))
 
 		if got := lipgloss.Height(q.View()); got > q.height {
@@ -371,9 +418,10 @@ func TestALongURLDoesNotPushTheComposerOffTheFrame(t *testing.T) {
 		if lipgloss.Height(frame) > 30 {
 			t.Errorf("w=%d: the frame is %d lines on a 30-line terminal", w, lipgloss.Height(frame))
 		}
-		// The button the overflow took with it.
-		if w >= 60 && !strings.Contains(frame, "Add to queue") {
-			t.Errorf("w=%d: the Add button is off screen:\n%s", w, frame)
+		// The composer is the last line of the body: the line above the footer.
+		lines := strings.Split(frame, "\n")
+		if w >= 60 && !strings.Contains(lines[len(lines)-2], "1,884 chars") {
+			t.Errorf("w=%d: the composer is not on the line above the footer:\n%s", w, frame)
 		}
 	}
 }
@@ -403,9 +451,9 @@ func datedSession(offsets []int) snapshot {
 func newDatedQueue(t *testing.T, offsets []int, window int) *queueTab {
 	t.Helper()
 	q := newQueueTab(paths.Layout{Home: t.TempDir(), Code: t.TempDir()}, state.NewCache(), config.DefaultGoals)
-	q.setSize(90, window+9) // +9 is the heading, its blank, and the composer
+	q.setSize(90, window+chromeH)
 	q.setSnapshot(datedSession(offsets))
-	// listView windows against this, and it is queuePane that normally sets it.
+	// listView windows against this, and View normally sets it.
 	q.listWindow = window
 	return q
 }
@@ -466,11 +514,10 @@ func TestListGroupsByDayFillingFromTheBottom(t *testing.T) {
 // movement keys, so this is also what stops a cursor moved by a poll and a
 // cursor moved by a key from disagreeing.
 func TestCursorStaysInsideTheWindow(t *testing.T) {
-	q := newDatedQueue(t, []int{5, 5, 5, 2, 2, 0}, 9)
-	q.setFocus(fList) // lands on the newest row
+	q := newDatedQueue(t, []int{5, 5, 5, 2, 2, 0}, 9) // lands on the newest row
 
 	for range 5 { // and now to the oldest
-		q.moveUp()
+		press(q, "up")
 	}
 	if q.cursor != 0 {
 		t.Fatalf("cursor is at %d, want the top of the session", q.cursor)
@@ -501,94 +548,24 @@ func TestATinyWindowKeepsTheRowOverTheHeading(t *testing.T) {
 	}
 }
 
-// Both ways into the list land on the newest row.
-//
-// setFocus has always opened it there, but the ↓ path reset the cursor to 0
-// straight afterwards — so Tab entered at the bottom of the list and ↓ entered
-// at the top of history, several hundred rows from anything recent. ↓ is the one
-// people press.
-func TestBothWaysIntoTheListLandOnTheNewestRow(t *testing.T) {
-	last := len(datedSession([]int{5, 5, 2, 0}).session) - 1
-
-	for _, tc := range []struct {
-		name  string
-		enter func(*queueTab)
-	}{
-		{"↓ from the tab level", func(q *queueTab) { q.Update(keyMsg("down")) }},
-		{"tab cycling round", func(q *queueTab) {
-			for range 3 {
-				q.Update(keyMsg("tab"))
-			}
-		}},
-	} {
-		q := newDatedQueue(t, []int{5, 5, 2, 0}, 12)
-		tc.enter(q)
-
-		if q.focus != fList {
-			t.Errorf("%s: focus is %v, want the list", tc.name, q.focus)
-		}
-		if q.cursor != last {
-			t.Errorf("%s: cursor at %d, want the newest row (%d)", tc.name, q.cursor, last)
-		}
-	}
-}
-
-// ↑ off the newest row still walks back through history rather than stepping
-// straight out — entering at the bottom is only useful if that is where the
-// reading starts.
-func TestUpFromTheEntryRowWalksBack(t *testing.T) {
+// ↑ off the newest row walks back through history, and ↓ comes home again.
+func TestUpAndDownWalkTheList(t *testing.T) {
 	q := newDatedQueue(t, []int{5, 5, 2, 0}, 12)
-	q.Update(keyMsg("down"))
-	q.Update(keyMsg("up"))
-
-	if q.focus != fList {
-		t.Fatalf("↑ stepped out of the list instead of moving in it")
+	last := len(q.snap.session) - 1
+	if q.cursor != last {
+		t.Fatalf("cursor at %d, want the newest row (%d)", q.cursor, last)
 	}
-	if want := len(q.snap.session) - 2; q.cursor != want {
-		t.Errorf("cursor at %d, want %d", q.cursor, want)
+	for _, k := range []string{"up", "k"} {
+		press(q, k)
 	}
-}
-
-// The side pane is goals over counters, pinned to opposite ends of the column.
-func TestTheSidePaneHoldsGoalsAboveTheCounters(t *testing.T) {
-	q := newDatedQueue(t, []int{2, 0}, 12)
-	q.height = 40
-	out := stripANSI(q.sidePane())
-
-	goals, stats := strings.Index(out, "Goals"), strings.Index(out, "Stats")
-	if goals < 0 || stats < 0 {
-		t.Fatalf("a block is missing:\n%s", out)
+	if q.cursor != last-2 {
+		t.Errorf("cursor at %d, want %d", q.cursor, last-2)
 	}
-	if goals > stats {
-		t.Errorf("the counters came out above the goals:\n%s", out)
+	for _, k := range []string{"down", "j", "down"} {
+		press(q, k)
 	}
-	if want := "scans today"; !strings.Contains(out, want) {
-		t.Errorf("no %q row:\n%s", want, out)
-	}
-	// The counters end the column: whatever slack there is opens between them.
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if last := lines[len(lines)-1]; !strings.Contains(last, "Follow-ups") {
-		t.Errorf("the column does not end on the counters, it ends on %q", last)
-	}
-}
-
-// A column too short for both keeps the counters and drops the goals whole.
-//
-// Trimmed by the line instead, all that survived at eighteen rows was the
-// "Goals" heading with nothing underneath it — a label over empty space, paid
-// for out of the rows the counters needed.
-func TestAShortColumnDropsTheGoalsWhole(t *testing.T) {
-	q := newDatedQueue(t, []int{2, 0}, 12)
-
-	for _, h := range []int{6, 10, 14} {
-		q.height = h
-		out := stripANSI(q.sidePane())
-		if !strings.Contains(out, "Queue") {
-			t.Errorf("h=%d: the counters were dropped:\n%s", h, out)
-		}
-		if strings.Contains(out, "Goals") && !strings.Contains(out, "scans today") {
-			t.Errorf("h=%d: the goals heading survived alone:\n%s", h, out)
-		}
+	if q.cursor != last {
+		t.Errorf("cursor at %d, want it clamped at the newest row (%d)", q.cursor, last)
 	}
 }
 

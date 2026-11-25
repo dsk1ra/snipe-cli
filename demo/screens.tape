@@ -25,10 +25,16 @@ Type "snipe" Enter
 Sleep 4s
 Show
 
-# 1 · the command palette, mid-command
+# 1 · the queue, all offers. The cursor opens on the newest row.
+Sleep 1s
+Screenshot demo/screens/queue.png
+Sleep 500ms
+
+
+# 3 · the command palette, mid-command; Enter runs the scan, which queues two
 Type "/"
 Sleep 500ms
-Type "scan"
+Type "sc"
 Sleep 1500ms
 Screenshot demo/screens/palette.png
 Sleep 500ms
@@ -37,52 +43,49 @@ Sleep 6s
 Escape
 Sleep 1s
 
-# 2 · the queue, on the failed row, so a row's inline actions are on show
-Down
-Up
-Up
-Up
+# 4 · a failed row's error in the reader. f finds the row, Enter keeps the filter.
+Type "f"
+Type "orbital"
+Enter
+Sleep 500ms
+Enter
 Sleep 2s
-Screenshot demo/screens/queue.png
+Screenshot demo/screens/error.png
+Sleep 500ms
+Escape
+Sleep 500ms
+Escape
 Sleep 500ms
 
-# 3 · the report reader — the one thing the ink version could not do at all.
-# Down lands on a finished row: a gated one has no report to open.
-Down
-Type "v"
+# 5 · a run in flight: r drains the two the scan queued. j walks the cursor
+# down to the newest row so the rows being worked are in view.
+Type "jjjj"
+Sleep 300ms
+Type "r"
+Sleep 6s
+Screenshot demo/screens/running.png
+Sleep 500ms
+
+# 6 · the activity tab
+Type "2"
+Sleep 2500ms
+Screenshot demo/screens/activity.png
+Sleep 500ms
+
+# 7 · the follow-up board, then a report from it
+Type "3"
+Sleep 3s
+Screenshot demo/screens/followups.png
+Sleep 500ms
+Enter
 Sleep 2500ms
 Screenshot demo/screens/report.png
 Sleep 500ms
 Escape
 Sleep 500ms
 
-# 4 · a run in flight — ▶ drains the two the scan queued
-Tab
-Tab
-Enter
-Sleep 6s
-Screenshot demo/screens/running.png
-Sleep 500ms
-
-# 5 · the year heatmap
-Type "2"
-Sleep 2500ms
-Screenshot demo/screens/activity-year.png
-Sleep 500ms
-
-# 6 · one day, hour by hour
-Type "d"
-Sleep 2s
-Screenshot demo/screens/activity-day.png
-Sleep 500ms
-
-# 7 · the follow-up board
-Type "3"
-Sleep 3s
-Screenshot demo/screens/followups.png
-Sleep 500ms
-
 # 8 · the key reference
+Type "1"
 Type "?"
 Sleep 2s
 Screenshot demo/screens/keys.png

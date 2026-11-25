@@ -63,4 +63,9 @@ func TestFindFiltersTheList(t *testing.T) {
 	if handled, _ := press(q, "esc"); !handled || len(q.visible) != 3 {
 		t.Fatalf("esc did not clear the filter: %v", q.visible)
 	}
+	// Find is a way to get somewhere: the row it found is still under the cursor
+	// once its neighbours are back.
+	if got := q.current().ID; got != 2 {
+		t.Fatalf("clearing the filter moved the cursor to #%d, want it left on the row it found", got)
+	}
 }

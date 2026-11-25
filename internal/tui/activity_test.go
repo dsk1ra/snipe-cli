@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/dsk1ra/snipe-cli/internal/config"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
 	"github.com/dsk1ra/snipe-cli/internal/state"
 )
@@ -41,51 +41,22 @@ func newDatedActivity(t *testing.T, at time.Time, when ...time.Time) *activityTa
 	return a
 }
 
-// The middle column reports the period on screen, not today.
-//
-// Every number in it used to come from time.Now(): browsing to July reported
-// August's total, and day view on the 11th printed "Today: 4" — the 22nd's
-// count — beside a grid of the 11th's hours.
-func TestTheStatsBlockFollowsThePeriod(t *testing.T) {
-	jul := time.Date(2026, 7, 15, 10, 0, 0, 0, time.Local)
-	aug := time.Date(2026, 8, 11, 10, 0, 0, 0, time.Local)
-	a := newDatedActivity(t, aug, jul, jul, aug, aug, aug)
+// The period line reports the year on screen, not today.
+func TestThePeriodLineFollowsTheYear(t *testing.T) {
+	y25 := time.Date(2025, 7, 15, 10, 0, 0, 0, time.Local)
+	y26 := time.Date(2026, 8, 11, 10, 0, 0, 0, time.Local)
+	a := newDatedActivity(t, y26, y25, y25, y26, y26, y26)
 
-	a.view = viewMonth
-	augOut := stripANSI(a.statsBlock(a.buckets()))
-	if !strings.Contains(augOut, "Aug 2026: 3") {
-		t.Errorf("August reported wrong:\n%s", augOut)
+	if out := stripANSI(a.periodLine(a.buckets())); !strings.Contains(out, "2026: 3 · busiest day: 11 Aug (3) · active days: 1") {
+		t.Errorf("2026 reported wrong: %q", out)
 	}
-
-	a.step(-1) // to July
-	julOut := stripANSI(a.statsBlock(a.buckets()))
-	if !strings.Contains(julOut, "Jul 2026: 2") {
-		t.Errorf("stepping back did not move the total:\n%s", julOut)
+	a.Update(keyMsg("<"))
+	if out := stripANSI(a.periodLine(a.buckets())); !strings.Contains(out, "2025: 2") {
+		t.Errorf("stepping back did not move the total: %q", out)
 	}
-	// All-time stays all-time whichever month is on screen.
-	for _, out := range []string{augOut, julOut} {
-		if !strings.Contains(out, "all time: 5") {
-			t.Errorf("all time moved with the period:\n%s", out)
-		}
-	}
-}
-
-// A day is measured in hours. Scoped by day, "busiest" and "active" reported the
-// day you were already looking at and the count of itself.
-func TestDayViewMeasuresInHours(t *testing.T) {
-	day := time.Date(2026, 8, 11, 0, 0, 0, 0, time.Local)
-	a := newDatedActivity(t, day,
-		day.Add(9*time.Hour), day.Add(14*time.Hour), day.Add(14*time.Hour), day.Add(14*time.Hour))
-	a.view = viewDay
-
-	out := stripANSI(a.statsBlock(a.buckets()))
-	for _, want := range []string{"busiest hour: 14:00 (3)", "active hours: 2"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("want %q in:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, "active days") {
-		t.Errorf("day view still counting days:\n%s", out)
+	a.at = a.at.AddDate(-5, 0, 0)
+	if out := stripANSI(a.periodLine(a.buckets())); out != "—" {
+		t.Errorf("empty year = %q, want a dash", out)
 	}
 }
 
@@ -107,88 +78,66 @@ func TestTheSeriesToggleIsOffJK(t *testing.T) {
 	}
 }
 
-// The pane beside the calendar lists the day the cursor is on.
-//
-// Before it, the cursor drew a mark under a cell and reported nothing — not the
-// date, not the count. The heat map could tell you the 11th was busy and had no
-// way to tell you what made it busy.
-func TestTheDayPaneListsTheCursorsDay(t *testing.T) {
+// Everything but the year and series keys is the root's: arrows switch tabs.
+func TestOnlyYearAndSeriesKeysAreTaken(t *testing.T) {
 	a := newDatedActivity(t, time.Now())
-	a.setSize(102, 24)
-	a.setSnapshot(datedSession([]int{3, 1, 1, 0}))
-	a.view = viewMonth
-
-	a.at = time.Now().AddDate(0, 0, -1) // two offers landed yesterday
-	out := stripANSI(a.View())
-	if !strings.Contains(out, "2 added") {
-		t.Errorf("the pane did not count yesterday:\n%s", out)
-	}
-	for _, want := range []string{"Company 2", "Company 3"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("%s is missing from the pane:\n%s", want, out)
+	for _, k := range []string{"left", "right", "up", "down", "enter", "o", "y", "m", "d"} {
+		if handled, _ := a.Update(keyMsg(k)); handled {
+			t.Errorf("%q was handled, want it left to the root", k)
 		}
 	}
-	if strings.Contains(out, "Company 4") {
-		t.Errorf("today's row leaked into yesterday's pane:\n%s", out)
+}
+
+func TestAngleKeysStepTheYear(t *testing.T) {
+	a := newDatedActivity(t, time.Date(2026, 6, 1, 0, 0, 0, 0, time.Local))
+	for _, c := range []struct {
+		k    string
+		want int
+	}{{"<", 2025}, {",", 2024}, {">", 2025}, {".", 2026}} {
+		a.Update(keyMsg(c.k))
+		if a.at.Year() != c.want {
+			t.Errorf("%q: year %d, want %d", c.k, a.at.Year(), c.want)
+		}
 	}
 }
 
-// Below the width where the calendar and the pane both fit, the pane goes — the
-// same trade the queue's side pane makes.
-func TestTheDayPaneGivesWayBeforeTheCalendar(t *testing.T) {
-	a := newDatedActivity(t, time.Now())
-	a.setSnapshot(datedSession([]int{0, 0}))
-	a.view = viewMonth
-
-	a.setSize(gridMinW+dayPaneW, 24)
-	if out := stripANSI(a.View()); strings.Contains(out, "added") {
-		t.Errorf("the pane survived a column too narrow for both:\n%s", out)
+func TestGoalsShowTheConfiguredTargets(t *testing.T) {
+	now := time.Now()
+	a := newDatedActivity(t, now, now, now)
+	a.goals = config.Goals{DailyScans: 7, DailyApplied: 0, WeeklyApplied: 3}
+	out := stripANSI(a.goalsBlock(a.cache.Activity(a.l.Evals(), a.l.Applied())))
+	for _, want := range []string{"2/7", "0/3"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q in:\n%s", want, out)
+		}
 	}
-	a.setSize(gridMinW+dayPaneW+1, 24)
-	if out := stripANSI(a.View()); !strings.Contains(out, "added") {
-		t.Errorf("the pane was dropped with room for it:\n%s", out)
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "apps today") && strings.ContainsAny(l, "/▓░") {
+			t.Errorf("target 0 still draws a target or bar: %q", l)
+		}
 	}
 }
 
-// o hands the day to the queue, which decides whether to take it.
-//
-// The activity tab knows which day the cursor is on and nothing about what the
-// queue holds, so a day with no rows has to leave you where you were rather than
-// drop you into a list that does not contain what you asked for.
-func TestOpeningADayHandsItToTheQueue(t *testing.T) {
-	m := New(paths.Layout{Home: t.TempDir(), Code: t.TempDir()})
-	m.Update(tea.WindowSizeMsg{Width: 106, Height: 30})
-	m.Update(snapshotMsg(datedSession([]int{3, 1, 1, 0})))
-	m.setTab(1)
-	a := m.tabs[1].(*activityTab)
-
-	// Yesterday holds Company 2 and 3; the cursor lands on the LAST of them, so
-	// the window — which fills upward — holds the whole day.
-	a.at = time.Now().AddDate(0, 0, -1)
-	m.Update(showDayMsg(state.DayKey(a.at)))
-	if m.active != 0 {
-		t.Fatalf("stayed on tab %d, want the queue", m.active)
-	}
-	if want := 2; m.queue.cursor != want {
-		t.Errorf("cursor at %d, want %d — the last row of that day", m.queue.cursor, want)
-	}
-	if m.queue.focus != fList {
-		t.Error("the queue did not take focus")
-	}
-
-	// A day with nothing in it leaves you where you were.
-	m.setTab(1)
-	m.Update(showDayMsg(state.DayKey(time.Now().AddDate(0, 0, -30))))
-	if m.active != 1 {
-		t.Errorf("switched to tab %d for a day with no rows", m.active)
+func TestViewStaysInsideItsBox(t *testing.T) {
+	a := newDatedActivity(t, time.Now(), time.Now())
+	for _, sz := range [][2]int{{150, 38}, {80, 20}, {40, 10}, {20, 5}} {
+		a.setSize(sz[0], sz[1])
+		lines := strings.Split(a.View(), "\n")
+		if len(lines) > sz[1] {
+			t.Errorf("%dx%d: %d lines", sz[0], sz[1], len(lines))
+		}
+		for _, l := range lines {
+			if w := lipgloss.Width(l); w > sz[0] {
+				t.Errorf("%dx%d: line %d wide", sz[0], sz[1], w)
+			}
+		}
 	}
 }
 
 // Each series draws in its own ramp: scans yellow, applications orange.
 //
 // Hue carries which series is on screen and brightness carries how much, so the
-// toggle reads from the grid itself rather than only from the "> scans" marker
-// under it.
+// toggle reads from the grid itself rather than only from the selector above it.
 func TestEachSeriesHasItsOwnRamp(t *testing.T) {
 	a := newDatedActivity(t, time.Now())
 
