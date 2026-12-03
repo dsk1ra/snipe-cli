@@ -170,6 +170,33 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 	})
 }
 
+// Seniority markers a posting puts in its title. The CV is for a graduate, so
+// "Backend Engineer II" should read "Backend Engineer". Junior and Graduate are
+// honest about the level and stay.
+var (
+	levelParenRe = regexp.MustCompile(`(?i)\s*\((?:\s*(?:II|III|IV|Senior|Sr\.?|Lead|Staff|Principal|Mid[- ]Level|Intermediate|IC\d+))+\s*\)`)
+	levelWordRe  = regexp.MustCompile(`(?i)\b(?:II|III|IV|Senior|Sr|Principal|Mid[- ]Level|Intermediate)\b\.?`)
+	// Lead and Staff only as a prefix: "Lead Engineer" is a level, "Team Lead" a role.
+	levelPrefixRe = regexp.MustCompile(`(?i)\b(?:Lead|Staff)\s+`)
+	danglingRe    = regexp.MustCompile(`^[\s\-–—,]+|[\s\-–—,]+$`)
+	multiSpaceRe  = regexp.MustCompile(`\s{2,}`)
+)
+
+// levelFreeTitle strips seniority markers from a posting title. It returns the
+// input unchanged when nothing would be left, so a bare "Lead" stays a title.
+func levelFreeTitle(title string) string {
+	s := levelParenRe.ReplaceAllString(title, "")
+	s = levelWordRe.ReplaceAllString(s, "")
+	s = levelPrefixRe.ReplaceAllString(s, "")
+	s = strings.ReplaceAll(s, "()", "")
+	s = multiSpaceRe.ReplaceAllString(s, " ")
+	s = strings.TrimSpace(danglingRe.ReplaceAllString(s, ""))
+	if s == "" {
+		return title
+	}
+	return s
+}
+
 // compile fills the template from content and walks the density ladder, leaving
 // the PDF and its Denys-Skira-CV.tex in dir. extra are spellings accepted by hand, on
 // top of the aliases in config/skills.yml.
@@ -186,7 +213,7 @@ func (t *Tailor) compile(ctx context.Context, dir string, content fill.Content, 
 	fit, err := Run(ctx, Params{
 		Template: tpl, CV: fill.ParseCV(t.Cfg.CVRaw), Content: content,
 		Candidate: t.Cfg.Candidate, CVText: t.Cfg.CVRaw, JDText: jd,
-		TargetRole: role, OutPath: pdfPath, Approved: append(approved, extra...),
+		TargetRole: levelFreeTitle(role), OutPath: pdfPath, Approved: append(approved, extra...),
 	})
 	if err != nil {
 		return Fit{}, "", err
