@@ -42,6 +42,7 @@ trusting a number in one.
 
 | file | status |
 |---|---|
+| `MCP-SERVER.md` | **next step**, written 2026-11-25, nothing built. An MCP server over the local pipeline: tools, API access, code constraints, security |
 | `PRD-TAILORING-REWORK.md` | proposed 2026-10-21, nothing built. Adapting `cv.md` lines per posting under a fact ledger and a verifier: per-phase changes, the metric suite, the hardcoding plan |
 | `REWORK-PLAN.md` | the lean-report / posting-vocabulary / supervised-skills rework — status table, what is built, what is next, and what was ruled out |
 | `PHASE3-NEXT.md` | current attribution, open experiments, and ideas already closed — **read before re-opening any Phase 3 idea** |
