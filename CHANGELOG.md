@@ -66,6 +66,25 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- The skills block on a tailored page prints only what that page proves. An
+  item stays when one of its spellings appears as a whole word in the
+  experience and project text the page prints, after the density ladder's
+  cuts, and it prints reduced to those spellings: "OAuth 2.0 / OIDC" prints
+  "OAuth 2.0". An item the page proves and the posting names joins its cv.md
+  row even when the pick missed it. The block keeps at most 4 rows, Languages
+  first, and drops the rows naming the fewest posting terms. On the 5 newest
+  CVs, 44 of 116 printed keywords appeared nowhere else on their page; after the
+  change 0 of 66 do.
+- A mid-level posting now scores below the CV threshold. A title with II, III,
+  IV, Mid-Level, Intermediate or IC3 and up, or 3+ years required, caps cv
+  match at 3 and north star at 4, as Senior does. DRW's Developer Experience
+  Engineer (3-5 years) had scored 4.8 and Spotify's Backend Engineer II 4.7.
+  Replayed over 507 reports, 27 fall below 4.0, including 8 of the 53 rejected
+  applications and 1 of the 15 applied.
+- The title under the name drops the posting's level, so "Backend Engineer II"
+  prints "Backend Engineer". II, III, IV, Senior, Sr, Principal, Mid-Level,
+  Intermediate and a level-only parenthesis such as "(IC3)" go. Lead and Staff
+  go only before another word, so "Team Lead" stays. Junior and Graduate stay.
 - The binary builds to `./snipe` at the repo root, which the docs now say: it
   finds prompts/ and templates/ beside itself, so `./bin/snipe` only worked from
   the repo root. CI also runs on pushes to `develop`, not only on pull requests
@@ -142,6 +161,9 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Fixed
 
+- The tailored page printed "£85K" as "GBP 85K": the ATS sanitiser rewrote the
+  sign before LaTeX escaping. It now prints \pounds, which pdftotext reads back
+  as £.
 - A posting that returned 404 or 403 kept its `p1.fetch` checkpoint marked in
   flight, so `snipe status` and the TUI header counted it as paused for good.
   Phase 1 now drops the checkpoint once it records the offer as unavailable.
