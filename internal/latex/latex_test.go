@@ -1,6 +1,9 @@
 package latex
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestEscape(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
@@ -17,7 +20,7 @@ func TestEscape(t *testing.T) {
 		// escaper has run reaches LaTeX bare, where T1 typesets it as an em dash.
 		{"CEH • 2025", `CEH \textbar{} 2025`},
 		{"a — b", "a - b"},
-		{"£50", "GBP 50"},
+		{"£50", `\pounds{}50`},
 	} {
 		if got := Escape(tc.in); got != tc.want {
 			t.Errorf("Escape(%q) = %q, want %q", tc.in, got, tc.want)
@@ -80,5 +83,12 @@ func TestBoldGuardsTheKMBAlternative(t *testing.T) {
 func TestBoldEmpty(t *testing.T) {
 	if got := Bold(""); got != "" {
 		t.Errorf("got %q, want empty", got)
+	}
+}
+
+func TestEscapePoundUsesPoundsMacro(t *testing.T) {
+	got := Escape("£85K")
+	if !strings.Contains(got, `\pounds{}`) || strings.Contains(got, "GBP") {
+		t.Errorf("Escape(£85K) = %q, want \\pounds{} and no GBP", got)
 	}
 }

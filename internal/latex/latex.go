@@ -24,6 +24,8 @@ var escapes = strings.NewReplacer(
 	`$`, `\$`, `&`, `\&`, `#`, `\#`, `_`, `\_`, `%`, `\%`,
 	`~`, `$\sim$`, `^`, `\textasciicircum{}`,
 	`<`, `\textless{}`, `>`, `\textgreater{}`, `|`, `\textbar{}`,
+	// Verified with pdftotext: \pounds{} extracts as £, so ATS text keeps it.
+	`£`, `\pounds{}`,
 )
 
 // Escape makes text safe for LaTeX.
