@@ -9,6 +9,14 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 - `location.max_office_days` in profile.yml caps the score of a posting that
   asks for more office days a week than that in a hybrid-only place from
   `search_locations`. Unset it is 4, so only a five-day week caps, as before.
+- `cv.pinned_bullets` in profile.yml: bullets that ship on every tailored CV
+  and print first in their entry, matched as a substring of the bullet's text.
+  The ranker scores by shared vocabulary, so the strongest UBWIS line (99.97%
+  uptime, 80 to 200 members, £85K+ ARR) was missing from 2 of 5 recent CVs. An
+  unmatched pin warns once per run.
+- `cv.max_bullets` in profile.yml caps an entry's bullets by a substring of its
+  title. A capped entry gives up the top-role floor to the next role. A teaching
+  post had taken 2 of 6 experience bullets on a backend CV.
 - `snipe registry` builds `data/registry.tsv`, the scanner's company list from
   public data instead of portals.yml: every employer the gender pay gap service
   lists (all UK employers with 250+ staff, 11,231 in October 2026), and for each
@@ -66,6 +74,12 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Phase 3 fills a page's spare lines. Once the 22-line selection renders on one
+  page, it reruns the allocation at 23 to 27 lines and keeps the largest that
+  still fits, without rescoring. Measured on 16 offers against the build before:
+  one page 16/16 in both, 50.3 to 53.8 lines, exp_starved 1.31 to 1.25, ATS
+  must-have pass 0.857 in both and unchanged on every offer, 36-38 s per offer
+  in both. `SNIPE_NO_REFILL=1` turns it off.
 - The skills block on a tailored page prints only what that page proves. An
   item stays when one of its spellings appears as a whole word in the
   experience and project text the page prints, after the density ladder's
