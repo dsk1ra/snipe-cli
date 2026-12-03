@@ -169,6 +169,9 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Fixed
 
+- A project whose meta line has no badge (`Java 21, Kafka | 2025`) printed
+  without its tech list and period: the parser wanted a bold badge first.
+  cv.md dropped two badges on 2026-12-03.
 - The tailored page printed "£85K" as "GBP 85K": the ATS sanitiser rewrote the
   sign before LaTeX escaping. It now prints \pounds, which pdftotext reads back
   as £.

@@ -84,12 +84,15 @@ var (
 	hashHead      = regexp.MustCompile(`^###\s+(.+)$`)
 	pipeHead      = regexp.MustCompile(`^\*\*[^*]+\*\*\s*\|`)
 	projMetaRe    = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*\|\s*(.+?)\s*\|\s*(.+)$`)
-	urlLineRe     = regexp.MustCompile(`^(https?://|github\.com/)`)
-	degreeRe      = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*\|\s*(.+)$`)
-	kvLineRe      = regexp.MustCompile(`^\*\*[^*]+:\*\*|^\*\*[^*]+\*\*:`)
-	skillRowRe    = regexp.MustCompile(`^\*\*([^*]+)\*\*:\s*(.+)$`)
-	skillRowAltRe = regexp.MustCompile(`^\*\*([^*]+:\*\*)\s*(.*)$`)
-	starsRe       = regexp.MustCompile(`\*\*`)
+	// A meta line with no badge: "Java 21, Kafka | 2025". The period must look
+	// like one, so a stray pipe in prose is not read as a tech list.
+	projMetaBareRe = regexp.MustCompile(`^([^*\-][^|]*?)\s*\|\s*(\d{4}(?:\s*[-–]\s*(?:\d{4}|Present))?)$`)
+	urlLineRe      = regexp.MustCompile(`^(https?://|github\.com/)`)
+	degreeRe       = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*\|\s*(.+)$`)
+	kvLineRe       = regexp.MustCompile(`^\*\*[^*]+:\*\*|^\*\*[^*]+\*\*:`)
+	skillRowRe     = regexp.MustCompile(`^\*\*([^*]+)\*\*:\s*(.+)$`)
+	skillRowAltRe  = regexp.MustCompile(`^\*\*([^*]+:\*\*)\s*(.*)$`)
+	starsRe        = regexp.MustCompile(`\*\*`)
 )
 
 // head matches an entry title: "**Title**" alone, or "### Title".
@@ -152,6 +155,11 @@ func parseProjects(lines []string) []Project {
 				cur.Tech = strings.TrimSpace(m[2])
 				cur.Period = strings.TrimSpace(m[3])
 			}
+			continue
+		}
+		if m := projMetaBareRe.FindStringSubmatch(s); m != nil && cur != nil {
+			cur.Tech = strings.TrimSpace(m[1])
+			cur.Period = strings.TrimSpace(m[2])
 			continue
 		}
 		if urlLineRe.MatchString(s) {
