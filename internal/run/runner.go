@@ -338,9 +338,9 @@ func (r *Runner) eligible(id int) (state.Row, bool) {
 		return state.Row{}, false
 	}
 	row, _ := r.st.Get(id)
-	// Never retry an unavailable posting: expired or blocked, it will not
-	// recover, and re-fetching it every run is pure cost.
-	if row.P1Status == state.P1Unavailable {
+	// Never retry an unavailable or filtered posting: expired, blocked or too
+	// senior, it will not recover, and re-fetching it every run is pure cost.
+	if row.P1Status == state.P1Unavailable || row.P1Status == state.P1Filtered {
 		return state.Row{}, false
 	}
 	if r.Opt.RetryFailed && state.FailedPhase(row) == "" {
@@ -601,13 +601,15 @@ func (r *Runner) fail(id int, phase string, err error) error {
 func (r *Runner) summary() {
 	rows := r.st.Rows()
 	s := state.Lifetime(rows)
-	var scored, unavailable, evaled int
+	var scored, unavailable, filtered, evaled int
 	for _, row := range rows {
 		switch row.P1Status {
 		case state.P1Scored:
 			scored++
 		case state.P1Unavailable:
 			unavailable++
+		case state.P1Filtered:
+			filtered++
 		}
 		if row.P2Status == state.P2Evaled {
 			evaled++
@@ -615,7 +617,7 @@ func (r *Runner) summary() {
 	}
 	r.out("")
 	r.out("=== summary ===")
-	r.out("Phase 1: %d scored | %d unavailable", scored, unavailable)
+	r.out("Phase 1: %d scored | %d unavailable | %d filtered", scored, unavailable, filtered)
 	r.out("Phase 2: %d evaluated | %d gated", evaled, s.Gated)
 	r.out("Phase 3: %d CVs | %d below threshold | %d failed", s.CV, s.Completed-s.CV, s.Failed)
 }
