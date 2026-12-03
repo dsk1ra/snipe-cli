@@ -64,6 +64,10 @@ location:
   city: "San Francisco"
   timezone: "PST"
   visa_status: "No sponsorship needed"
+  # (Optional) The most office days a week you will attend in a search_locations
+  # entry that allows hybrid but not on-site. A posting asking for more has its
+  # score capped. Unset: 4.
+  # max_office_days: 3
   # For remote roles outside your country:
   # onsite_availability: "1 week/month in any city"
 

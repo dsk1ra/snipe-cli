@@ -11,6 +11,7 @@ package fit
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -281,7 +282,18 @@ var (
 	hybridOKRe      = regexp.MustCompile(`(?i)\bhybrid\b`)
 	listItemRe      = regexp.MustCompile(`^\s*-\s`)
 	listItemStripRe = regexp.MustCompile(`^\s*-\s*["']?`)
+	maxOfficeDaysRe = regexp.MustCompile(`(?m)^\s*max_office_days:\s*(\d+)`)
 )
+
+// maxOfficeDays is location.max_office_days, the most office days a week the
+// candidate attends in a hybrid-tier place.
+func maxOfficeDays(profileYML string) int {
+	if m := maxOfficeDaysRe.FindStringSubmatch(profileYML); m != nil {
+		n, _ := strconv.Atoi(m[1]) // digits by the pattern
+		return n
+	}
+	return 4
+}
 
 // commuteTiers splits the places the candidate will attend: full are full-time
 // bases, hybrid are search_locations entries that allow hybrid and not on-site

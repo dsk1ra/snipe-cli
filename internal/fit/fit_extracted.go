@@ -44,8 +44,9 @@ func placeHas(place, term string) bool {
 //   - the place is a full-time base: no cap;
 //   - a monthly cadence with no weekly one is inside the travel policy
 //     ("6 days a month travel to office");
-//   - the place is hybrid-tier ("London — hybrid or remote"): capped only for
-//     full-time attendance (five days a week, or on-site with no days stated);
+//   - the place is hybrid-tier ("London — hybrid or remote"): capped for more
+//     office days a week than location.max_office_days (unset: 4, so only a
+//     full week), or on-site with no days stated;
 //   - any other named place caps.
 //
 // Any place the posting names for this role that is not the candidate's caps,
@@ -73,8 +74,8 @@ func LocationCapFrom(a extract.Attendance, profileYML string) (Caps, string) {
 	}
 	for _, t := range hybridOK {
 		if placeHas(place, t) {
-			if weekly >= 5 || (weekly == 0 && a.Mode == extract.Onsite) {
-				break // full-time attendance outranks the word hybrid
+			if weekly > maxOfficeDays(profileYML) || (weekly == 0 && a.Mode == extract.Onsite) {
+				break // too many office days outranks the word hybrid
 			}
 			return none, ""
 		}
