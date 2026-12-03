@@ -95,6 +95,29 @@ cv:
   # longer gets to choose — pin sparingly.
   # pinned_projects:
   #   - "Re:Link"
+  # (Optional) Bullets that appear on every tailored CV whatever the posting
+  # scores them, and print first in their entry. Matched case-insensitively as a
+  # substring of the bullet's text in cv.md. A pin that matches none is ignored,
+  # with a warning in the output of the run that builds the CV.
+  #
+  # The ranker scores a bullet by how much of the posting's vocabulary it shares,
+  # which is the wrong test for the line a reader should see first: your strongest
+  # one-liner can score low on most postings and was missing from 2 of 5 recent
+  # CVs. A pin takes a slot out of the page budget before the ranker spends any,
+  # and counts toward the entry's cap. It does not bring back a project the cut
+  # dropped; pin the project too.
+  # pinned_bullets:
+  #   - "end to end at 99.97% uptime"
+  # (Optional) The most bullets an entry may carry, keyed by a substring of its
+  # title (the role or the project name), matched case-insensitively. It lowers
+  # the usual limit of 4 and never raises it. An entry capped at 1 also loses the
+  # floor that otherwise keeps the best-matching role at 2 bullets, so that goes
+  # to the next role.
+  #
+  # For roles that are real but not what you are applying for: a teaching post
+  # took 2 of 6 experience bullets on a backend CV.
+  # max_bullets:
+  #   "Teaching Assistant": 1
   # (Optional) Canva resume design ID for visual CV generation via /snipe pdf.
   # Find it in your Canva design URL: https://www.canva.com/design/DAxxxxxxx/...
   # The ID starts with "D" and is 11 characters long.

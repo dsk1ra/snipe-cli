@@ -466,7 +466,10 @@ func (e *tailorEnv) arm(adapted bool) Arm {
 		if err != nil {
 			return armOut{}, err
 		}
-		content := e.t.Build(score, o.JD)
+		content, err := e.t.BuildFit(ctx, score, o.JD, o.Role, e.tpl)
+		if err != nil {
+			return armOut{}, err
+		}
 		out := armOut{Selected: phase3.ContentBullets(content)}
 		if adapted {
 			// A fallback to verbatim prints its reason, and the metrics then read

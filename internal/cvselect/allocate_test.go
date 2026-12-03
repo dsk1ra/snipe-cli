@@ -1,6 +1,9 @@
 package cvselect
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func entry(head string, bullets ...string) *Entry {
 	e := &Entry{Head: []string{head}, Bullets: bullets}
@@ -60,7 +63,7 @@ func TestAllocateLinesGivesEveryEntryOneBullet(t *testing.T) {
 	// and goes over, rather than rendering an entry as a bare heading.
 	a := entry("**A**", str(300), str(300))
 	b := entry("**B**", str(300), str(300))
-	n := AllocateLines([]*Entry{a, b}, 1, nil, nil, 1, 0)
+	n := AllocateLines([]*Entry{a, b}, 1, nil, nil, 1, 0, nil)
 	if n[a] != 1 || n[b] != 1 {
 		t.Errorf("got %d and %d, want one each even over budget", n[a], n[b])
 	}
@@ -78,7 +81,7 @@ func TestAllocateLinesRanksByValueDensity(t *testing.T) {
 	}}
 	// Room for both tops plus exactly one more one-line bullet.
 	budget := BulletCost("top")*2 + BulletCost("short and good")
-	n := AllocateLines([]*Entry{cheap, dear}, budget, nil, nil, 1, 0)
+	n := AllocateLines([]*Entry{cheap, dear}, budget, nil, nil, 1, 0, nil)
 	if n[cheap] != 2 || n[dear] != 1 {
 		t.Errorf("cheap=%d dear=%d; the higher-scoring but 3-line bullet should lose", n[cheap], n[dear])
 	}
@@ -92,8 +95,8 @@ func TestAllocateLinesSectionCapBoundsProjects(t *testing.T) {
 	expSet := map[*Entry]bool{exp: true}
 	caps := map[*Entry]int{exp: 4, p1: 4}
 
-	wide := AllocateLines([]*Entry{exp, p1}, 22, caps, expSet, 1, 0)
-	capped := AllocateLines([]*Entry{exp, p1}, 22, caps, expSet, 1, BulletCost("p1"))
+	wide := AllocateLines([]*Entry{exp, p1}, 22, caps, expSet, 1, 0, nil)
+	capped := AllocateLines([]*Entry{exp, p1}, 22, caps, expSet, 1, BulletCost("p1"), nil)
 	if capped[p1] >= wide[p1] {
 		t.Errorf("the section cap did not bind: %d vs %d", capped[p1], wide[p1])
 	}
@@ -116,7 +119,7 @@ func TestFloorAppliesToOneEntryOnly(t *testing.T) {
 	caps := map[*Entry]int{top: 4, weak: 4}
 	// A budget that fits the floor and nothing else.
 	budget := BulletCost("a")*2 + BulletCost("c")
-	n := AllocateLines([]*Entry{top, weak}, budget, caps, expSet, 2, 0)
+	n := AllocateLines([]*Entry{top, weak}, budget, caps, expSet, 2, 0, nil)
 	if n[top] != 2 {
 		t.Errorf("the top entry got %d, want the floor of 2", n[top])
 	}
@@ -134,7 +137,7 @@ func TestAllocateLinesSkipsRatherThanStops(t *testing.T) {
 		{Text: "cheap", Score: 0.5},  // 1 line — should still be taken
 	}}
 	budget := BulletCost("top") + BulletCost("cheap")
-	n := AllocateLines([]*Entry{e}, budget, map[*Entry]int{e: 4}, nil, 1, 0)
+	n := AllocateLines([]*Entry{e}, budget, map[*Entry]int{e: 4}, nil, 1, 0, nil)
 	if n[e] != 2 {
 		t.Errorf("kept %d, want 2 — the oversized bullet should be skipped, not stop the walk", n[e])
 	}
@@ -191,5 +194,101 @@ func TestSelectPinsSurviveTheCut(t *testing.T) {
 	opt.PinnedProjects = []string{"gamma"}
 	if got := Select(cv, score, opt); got.ProjKept["Gamma"] == 0 {
 		t.Errorf("pinned: kept %v, want Gamma to survive the cut", got.ProjKept)
+	}
+}
+
+const pinCV = `**Experience**
+
+**Software Engineer**
+
+**Acme** - Remote | Oct 2024 – Sep 2025
+- Built the billing service cutting latency by 40%
+- Ran the on-call rota and wrote the runbooks
+- Owned the club platform end to end at 99.97% uptime
+
+**Teaching Assistant**
+
+**Uni** - Edinburgh | Sep 2025 – Present
+- Taught Java to 800+ undergraduates
+- Fixed 9 lab-blocking defects
+`
+
+func pinScore(b string) float64 {
+	switch {
+	case strings.Contains(b, "billing"):
+		return 0.9
+	case strings.Contains(b, "on-call"):
+		return 0.8
+	case strings.Contains(b, "Java"):
+		return 0.95 // the best bullet on the page, in the weakest-fit role
+	case strings.Contains(b, "defects"):
+		return 0.7
+	}
+	return 0.1 // the pinned bullet scores lowest
+}
+
+func TestPinnedBulletIsKeptAndFirstWhateverItScores(t *testing.T) {
+	opt := DefaultOptions()
+	opt.PinnedBullets = []string{"END TO END at 99.97%"}
+	got := Select(pinCV, pinScore, opt).CV
+	pin := strings.Index(got, "Owned the club platform")
+	if pin < 0 {
+		t.Fatalf("pinned bullet missing:\n%s", got)
+	}
+	if b := strings.Index(got, "billing service"); b >= 0 && b < pin {
+		t.Errorf("the pinned bullet is not first in its entry:\n%s", got)
+	}
+}
+
+func TestPinnedBulletWinsATightBudget(t *testing.T) {
+	opt := DefaultOptions()
+	opt.LineBudget = 4 // two bullets for the Software Engineer at most
+	opt.MinTopExpBullets = 1
+	if strings.Contains(Select(pinCV, pinScore, opt).CV, "Owned the club platform") {
+		t.Fatal("unpinned, the lowest-scoring bullet should lose; the test proves nothing")
+	}
+	opt.PinnedBullets = []string{"99.97%"}
+	if got := Select(pinCV, pinScore, opt).CV; !strings.Contains(got, "Owned the club platform") {
+		t.Errorf("pin lost the contest:\n%s", got)
+	}
+}
+
+func TestPinCountsTowardTheCap(t *testing.T) {
+	opt := DefaultOptions()
+	opt.PinnedBullets = []string{"99.97%", "on-call"}
+	opt.EntryCaps = map[string]int{"software engineer": 1}
+	got := Select(pinCV, pinScore, opt)
+	if n := got.ExpKept["Software Engineer"]; n != 1 {
+		t.Fatalf("kept %d, want the cap of 1", n)
+	}
+	// Two pins, one slot: the higher-scoring pin keeps it.
+	if !strings.Contains(got.CV, "on-call") || strings.Contains(got.CV, "99.97%") {
+		t.Errorf("the cap should cut the lower-ranked pin:\n%s", got.CV)
+	}
+}
+
+func TestFloorSkipsACappedEntry(t *testing.T) {
+	// Teaching Assistant holds the best score, so it is the floor's target
+	// unless capped at 1; then the floor moves to the Software Engineer.
+	opt := DefaultOptions()
+	opt.LineBudget = 5 // the first bullets plus about one more
+	opt.MinTopExpBullets = 2
+	if got := Select(pinCV, pinScore, opt); got.ExpKept["Teaching Assistant"] != 2 {
+		t.Fatalf("uncapped floor should reach the Teaching Assistant: %v", got.ExpKept)
+	}
+	opt.EntryCaps = map[string]int{"teaching": 1}
+	got := Select(pinCV, pinScore, opt)
+	if got.ExpKept["Teaching Assistant"] != 1 {
+		t.Errorf("capped entry kept %d, want 1", got.ExpKept["Teaching Assistant"])
+	}
+	if got.ExpKept["Software Engineer"] < 2 {
+		t.Errorf("the floor did not move to the next entry: %v", got.ExpKept)
+	}
+}
+
+func TestUnmatchedBulletPins(t *testing.T) {
+	missed := UnmatchedBulletPins(pinCV, []string{"99.97%", "Not In The CV"})
+	if len(missed) != 1 || missed[0] != "not in the cv" {
+		t.Errorf("missed = %v", missed)
 	}
 }

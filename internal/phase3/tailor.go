@@ -118,7 +118,10 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 		return err
 	}
 
-	content := t.Build(score, string(jd))
+	content, err := t.BuildFit(ctx, score, string(jd), ev.Role, string(tpl))
+	if err != nil {
+		return err
+	}
 
 	// A nil truth is verbatim, either by choice or because adapt fell back.
 	var truth *adapt.TruthFile
@@ -205,20 +208,26 @@ func (t *Tailor) compile(ctx context.Context, dir string, content fill.Content, 
 	if name == "" {
 		name = "Candidate"
 	}
-	var approved []string
-	for _, forms := range t.Cfg.Aliases {
-		approved = append(approved, forms...)
-	}
 	pdfPath := filepath.Join(dir, name+"-CV.pdf")
-	fit, err := Run(ctx, Params{
-		Template: tpl, CV: fill.ParseCV(t.Cfg.CVRaw), Content: content,
-		Candidate: t.Cfg.Candidate, CVText: t.Cfg.CVRaw, JDText: jd,
-		TargetRole: levelFreeTitle(role), OutPath: pdfPath, Approved: append(approved, extra...),
-	})
+	fit, err := Run(ctx, t.params(content, jd, role, tpl, pdfPath, extra))
 	if err != nil {
 		return Fit{}, "", err
 	}
 	return fit, pdfPath, state.WriteAtomic(filepath.Join(dir, "Denys-Skira-CV.tex"), []byte(fit.Tex))
+}
+
+// params is what the ladder renders from, shared by the final compile and the
+// refill's trial renders so both see the same page.
+func (t *Tailor) params(content fill.Content, jd, role, tpl, out string, extra []string) Params {
+	var approved []string
+	for _, forms := range t.Cfg.Aliases {
+		approved = append(approved, forms...)
+	}
+	return Params{
+		Template: tpl, CV: fill.ParseCV(t.Cfg.CVRaw), Content: content,
+		Candidate: t.Cfg.Candidate, CVText: t.Cfg.CVRaw, JDText: jd,
+		TargetRole: levelFreeTitle(role), OutPath: out, Approved: append(approved, extra...),
+	}
 }
 
 type selectInput struct {
@@ -231,14 +240,27 @@ type selectInput struct {
 // from. Separated from Run so a gate can drive selection and the writer
 // without a LaTeX installation or a state file.
 func (t *Tailor) Build(score map[string]float64, jd string) fill.Content {
+	return t.buildAt(score, jd, 0)
+}
+
+// buildAt is Build at a given line budget; 0 keeps the default.
+func (t *Tailor) buildAt(score map[string]float64, jd string, budget float64) fill.Content {
 	// Here and not in config.Load: this checks the CV actually selected from.
 	t.pinsOnce.Do(func() {
 		for _, p := range cvselect.UnmatchedPins(t.Cfg.CVRaw, t.Cfg.PinnedProjects) {
 			fmt.Printf("warning: pinned project %q matches no project title in cv.md, ignored (config/profile.yml cv.pinned_projects)\n", p)
 		}
+		for _, p := range cvselect.UnmatchedBulletPins(t.Cfg.CVRaw, t.Cfg.PinnedBullets) {
+			fmt.Printf("warning: pinned bullet %q matches no bullet in cv.md, ignored (config/profile.yml cv.pinned_bullets)\n", p)
+		}
 	})
 	opt := cvselect.DefaultOptions()
 	opt.PinnedProjects = t.Cfg.PinnedProjects
+	opt.PinnedBullets = t.Cfg.PinnedBullets
+	opt.EntryCaps = t.Cfg.MaxBullets
+	if budget > 0 {
+		opt.LineBudget = budget
+	}
 	// 3 projects, not the library default's 4. Four spent ~38px each on a title,
 	// a badge and a tech line to deliver one bullet apiece: 43% of the largest
 	// section on the page was chrome. Dropping one and spending its chrome on
