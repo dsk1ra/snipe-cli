@@ -55,12 +55,6 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   first and quoted. Enter adds the spelling to `config/skills.yml` and `n`
   rejects it for good. Nothing applies itself, and an item with a spaced ` / `
   is refused until it is split in cv.md.
-- The tailored page prints a Languages row when the posting names a language
-  cv.md lists, as a whole word. cv.md keeps its human languages outside
-  Skills, so no page said English, and a posting whose must-have is English
-  fluency got no evidence for it. Over 38 tailored pages, 24 gain the row and
-  nothing else on them changes. Of their 19 English must-haves the ATS judge
-  calls 15 met, where it called 6 met.
 - `gate labels <home>` scores the Phase 1 and Phase 2 scores against the hand
   ratings in `batch/labels`, and `gate goldset grade` scores the CV line stage
   2 cites against the evidence gold sheet. `SNIPE_GATE_COLD=1` unloads the
@@ -240,6 +234,8 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Removed
 
+- The human languages row in the tailored CV's skills block. cv.md's
+  Languages section is still read for the language cap.
 - The Node oracle and the parity gates. 0.6.0 kept `batch/*.mjs` for `cmd/gate`
   to diff against and `batch/bench-tools/` to re-derive the tuned constants. The
   October rework made Go differ from Node by design (skill aliases, whole-phrase

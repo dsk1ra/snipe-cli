@@ -244,28 +244,14 @@ func TestSelectSkillsPrintsEachSkillOnce(t *testing.T) {
 	}
 }
 
-// A posting that asks for English gets the human languages row, which lives
-// outside the Skills section. One that does not keeps the line.
-func TestSelectSkillsAddsLanguagesThePostingNames(t *testing.T) {
+// cv.md's Languages section never reaches the skills block, even when the
+// posting names one of them.
+func TestSkillsNeverPrintHumanLanguages(t *testing.T) {
 	cv := writerCV + "\n## Languages\n\n- English: Advanced (C1 certified)\n- Welsh: Native\n"
-	has := func(jd string) string {
-		for _, p := range SelectSkills(cv, jd, SkillCats, SkillItems, SkillFloor, nil) {
-			if p.Category == fill.HumanLanguages {
-				return p.Items
-			}
+	c := VerbatimContent(cv, cv, "Rust engineer. Fluent in English and Welsh.", 0, nil)
+	for _, r := range fill.ResolveSkills(fill.ParseCV(cv).Skills, c, 0, cv) {
+		if strings.Contains(r.Category+r.Items, "Welsh") {
+			t.Errorf("human language on the page: %+v", r)
 		}
-		return ""
-	}
-	if got := has("Rust engineer. Fluent in English."); got != "English: Advanced (C1 certified), Welsh: Native" {
-		t.Errorf("posting names English, row = %q", got)
-	}
-	if got := has("Rust engineer on AWS."); got != "" {
-		t.Errorf("posting names no language, row = %q", got)
-	}
-	// End to end: the pick has to survive ResolveSkills onto the page.
-	c := VerbatimContent(cv, cv, "Rust engineer. Fluent in English.", 0, nil)
-	rows := fill.ResolveSkills(fill.ParseCV(cv).Skills, c, 0, cv)
-	if last := rows[len(rows)-1]; last.Category != fill.HumanLanguages || !strings.Contains(last.Items, "C1") {
-		t.Errorf("page's last skills row = %+v", last)
 	}
 }
