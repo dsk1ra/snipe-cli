@@ -124,8 +124,10 @@ func TestLadderProducesAOnePagePDF(t *testing.T) {
 // A respelling from config/skills.yml or a hand-accepted suggestion is a word
 // cv.md does not write, so grounding would drop it and take the item with it.
 func TestApprovedSpellingsSurviveGrounding(t *testing.T) {
-	cv := "# X\n\n## Skills\n\n**Data:** PostgreSQL, Redis\n"
-	c := fill.Content{}
+	// Skills print only when a bullet on the page names them. The bullet comes
+	// from the model's content, so cv.md itself still never writes "Postgres".
+	cv := "# X\n\n## Experience\n\n### Dev\n**Acme** — London | Jan 2022 – Present\n- Ran databases\n\n## Skills\n\n**Data:** PostgreSQL, Redis\n"
+	c := fill.Content{Experience: []fill.ContentExp{{Company: "Acme", Bullets: []string{"Ran Postgres and Redis"}}}}
 	c.Skills = []byte(`[{"category":"Data","items":"Postgres, Redis"}]`)
 	p := Params{Template: "{{SKILLS}}", CV: fill.ParseCV(cv), Content: c, CVText: cv}
 	if tex := Fill(p, Step{}); strings.Contains(tex, "Postgres,") {

@@ -47,17 +47,22 @@ func Render(template string, cv CV, c Content, cand config.Candidate, opt Opts) 
 	if len(cv.Certs) > 0 {
 		eduHeading = `Education \& Certifications`
 	}
+	exp, expText := buildExperience(cv.Exp, c.Experience, opt.MaxBullets)
+	proj, projText := buildProjects(cv.Projects, c.projects(), opt.MaxProjBullets)
+	// ResolveSkills runs uncapped (0) so padding can fill rows the filter then
+	// removes; the cap applies after, to what the page proves.
+	skills := EvidencedSkills(ResolveSkills(cv.Skills, c, 0, opt.CVText), cv.Skills, append(expText, projText...), opt.JDText, opt.MaxSkills)
 	return strings.NewReplacer(
 		"{{NAME}}", latex.Escape(cand.FullName),
 		"{{TARGET_ROLE}}", targetRole,
 		"{{CONTACT}}", contact(cand),
 		"{{SECTION_EXPERIENCE}}", "Experience",
-		"{{EXPERIENCE}}", BuildExperience(cv.Exp, c.Experience, opt.MaxBullets),
+		"{{EXPERIENCE}}", exp,
 		"{{SECTION_PROJECTS}}", "Projects",
-		"{{PROJECTS}}", BuildProjects(cv.Projects, c.projects(), opt.MaxProjBullets),
+		"{{PROJECTS}}", proj,
 		"{{SECTION_EDUCATION}}", eduHeading,
 		"{{EDUCATION}}", BuildEducation(cv.Edu, c.EducationModules, cv.Certs),
 		"{{SECTION_SKILLS}}", "Technical Skills",
-		"{{SKILLS}}", BuildSkills(ResolveSkills(cv.Skills, c, opt.MaxSkills, opt.CVText)),
+		"{{SKILLS}}", BuildSkills(skills),
 	).Replace(template)
 }
