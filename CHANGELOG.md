@@ -68,6 +68,9 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Numbers in bullets print in regular weight. `latex.Bold` bolded every
+  metric it matched (99.97%, 8 minutes, 250M+), and the page read as a wall of
+  bold; it is gone, and bullet text is only escaped.
 - Phase 3 fills a page's spare lines. Once the 22-line selection renders on one
   page, it reruns the allocation at 23 to 27 lines and keeps the largest that
   still fits, without rescoring. Measured on 16 offers against the build before:

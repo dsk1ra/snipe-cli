@@ -156,7 +156,7 @@ func buildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) (string,
 		var items []string
 		for _, b := range clamp(bullets, maxBullets) {
 			shown = append(shown, b)
-			items = append(items, "        \\resumeItem{"+latex.Bold(b)+"}")
+			items = append(items, "        \\resumeItem{"+latex.Escape(b)+"}")
 		}
 		// Company/period on the bold line, role/location italic underneath — the
 		// template's own \resumeSubheading shape. The HTML template welded all
@@ -271,7 +271,7 @@ func buildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) 
 		if len(c.bullets) > 0 {
 			for _, b := range c.bullets {
 				shown = append(shown, b)
-				body = append(body, "        \\resumeItem{"+latex.Bold(b)+"}")
+				body = append(body, "        \\resumeItem{"+latex.Escape(b)+"}")
 			}
 		} else {
 			text := strings.TrimSpace(c.description)
@@ -281,7 +281,7 @@ func buildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) 
 				text = dotRunRe.ReplaceAllString(strings.Join(clamp(c.cv.Bullets, 2), ". "), ". ")
 			}
 			shown = append(shown, text)
-			body = append(body, "        \\resumeItem{"+latex.Bold(text)+"}")
+			body = append(body, "        \\resumeItem{"+latex.Escape(text)+"}")
 		}
 		if techLine != "" {
 			body = append(body, "        \\resumeTechLine{"+techLine+"}")
