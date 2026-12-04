@@ -45,7 +45,7 @@ trusting a number in one.
 | `REWORK-PLAN.md` | the lean-report / posting-vocabulary / supervised-skills rework — status table, what is built, what is next, and what was ruled out |
 | `PHASE3-NEXT.md` | current attribution, open experiments, and ideas already closed — **read before re-opening any Phase 3 idea** |
 | `CV-GENERATION-BACKLOG.md` | candidate improvements to CV generation — the pick-list, most items now struck through with results |
-| `INFERENCE-EXPERIMENTS.md` | postponed 2026-11-18. Why the CPU pins at 95°C during Phase 2 (`snipe-eval` runs 75% on CPU), and three experiments: power profile, MoE expert offload, smaller eval model |
+| `INFERENCE-EXPERIMENTS.md` | measured 2026-12-04. How `snipe-eval` splits across CPU and GPU, the llama.cpp settings benchmarked (threads, batch size, fit target, n-gram speculation), what shipped, and the power-profile and smaller-model experiments still open |
 
 ## Reference
 
