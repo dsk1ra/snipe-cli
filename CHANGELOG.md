@@ -68,6 +68,14 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- `snipe-eval` runs with `num_thread 4` and `num_batch 2048`. Generation reads
+  the model's experts from RAM and is bound by memory bandwidth, so 4 threads
+  beat Ollama's 8: 22.9 to 26.5 tok/s with byte-identical output. The larger
+  batch doubles prefill, 27 to 13 s per offer. Benchmarked on the three Phase 2
+  calls of one offer, both together are estimated at about 120 s against 150 s.
+  The batch size changes output at rounding level; the judge gate moved 0.824
+  to 0.818, inside its 0.03 noise. Rebuild with
+  `ollama create snipe-eval -f prompts/Modelfile.snipe-eval`.
 - Numbers in bullets print in regular weight. `latex.Bold` bolded every
   metric it matched (99.97%, 8 minutes, 250M+), and the page read as a wall of
   bold; it is gone, and bullet text is only escaped.
