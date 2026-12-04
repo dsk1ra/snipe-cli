@@ -7,17 +7,27 @@ import (
 
 // Schema is a JSON Schema with its property order preserved.
 //
-// Order is not cosmetic here. Ollama compiles `format` into a decoding grammar,
-// and the grammar emits object properties in the order the schema lists them —
-// so the order decides what context each field is generated against. A schema
-// reordered alphabetically produces different prose from the same model, prompt
-// and temperature.
+// Order is not cosmetic here. llama.cpp compiles `format` into a decoding
+// grammar, and the grammar emits object properties in the order the schema
+// lists them — so the order decides what context each field is generated
+// against. A schema reordered alphabetically produces different prose from the
+// same model, prompt and temperature.
 //
 // That is exactly what Go's encoding/json does to a map[string]any: it sorts
 // the keys. Scoring the same JD through the Node implementation and a
 // map-based port gave identical dimension scores and visibly different
 // soft_gaps and top_strengths, which is a silent quality change with nothing to
 // notice it. Hence this type.
+//
+// Ollama does it anyway for most models. On its llama-server chat path, which
+// a model takes when the server log reads `selected=gguf_chat_template`
+// (snipe-eval and snipe-screen do), Ollama 0.31.1 decodes `format` into a map
+// and encodes it again, so the model writes the properties alphabetically
+// whatever order arrives. v0.40.21 still does. Models with a renderer, like
+// snipe-judge, keep the order sent. For Phase 2 the alphabetical order scored
+// better than the one it was written in (docs/INFERENCE-EXPERIMENTS.md), so
+// Phase 2 declares its schemas alphabetically and gets the same order on any
+// backend.
 type Schema []Field
 
 type Field struct {

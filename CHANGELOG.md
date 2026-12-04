@@ -68,6 +68,17 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Phase 2's three schemas list their properties alphabetically. Ollama
+  0.31.1 sorts a schema's keys before the model sees it, for every model on
+  its llama-server chat path (`snipe-eval` included; v0.40.21 still does), so
+  this is the order Phase 2 has always generated in. It is also the better
+  one: on the 18 rated offers through a llama-server that keeps the order
+  sent, the code's old order put 61 of 83 pairs right and alphabetical 70.
+  Most of that is stage 2 writing its note before it picks a CV line.
+  Nothing changes through Ollama. A backend that keeps the order, or an
+  Ollama release that stops sorting, now gets the measured order instead of
+  the old one, and a test keeps new fields in place. See
+  `docs/INFERENCE-EXPERIMENTS.md`.
 - Phase 3 reranks bullets with `snipe-judge`, Gemma 4 26B-A4B
   (`prompts/Modelfile.snipe-judge`), in place of `snipe-eval`. On the judge
   gate, cold, judge alone went from 0.713 to 0.853 and the blend from 0.811 to

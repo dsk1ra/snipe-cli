@@ -54,35 +54,37 @@ type Parsed struct {
 	Keywords        []string      `json:"keywords"`
 }
 
+// Phase 2's schemas list their properties alphabetically, the order Ollama
+// generates them in whatever order is sent: see ollama.Schema.
 func stage1Schema() ollama.Schema {
 	return ollama.Object(ollama.Obj(
-		ollama.F("is_single_posting", ollama.Obj(ollama.F("type", "boolean"))),
 		ollama.F("company", ollama.Str()),
-		ollama.F("role", ollama.Str()),
-		ollama.F("seniority_level", ollama.Str("Junior", "Mid", "Senior", "Staff+", "Unspecified")),
-		ollama.F("years_required", ollama.Int(0, 30)),
-		ollama.F("remote_policy", ollama.Str()),
-		ollama.F("location", ollama.Str()),
 		ollama.F("domain", ollama.Str()),
-		ollama.F("requirements", ollama.Obj(
-			ollama.F("type", "array"),
-			ollama.F("minItems", 3),
-			ollama.F("maxItems", 12),
-			ollama.F("items", ollama.Object(ollama.Obj(
-				ollama.F("text", ollama.Str()),
-				ollama.F("must_have", ollama.Obj(ollama.F("type", "boolean"))),
-				ollama.F("kind", ollama.Str(kinds...)),
-				ollama.F("terms", ollama.Arr(capped(40), 6)),
-				ollama.F("quote", capped(240)),
-			))),
-		)),
-		ollama.F("tech_stack", ollama.Arr(ollama.Str(), 15)),
+		ollama.F("is_single_posting", ollama.Obj(ollama.F("type", "boolean"))),
 		ollama.F("keywords", ollama.Obj(
 			ollama.F("type", "array"),
 			ollama.F("minItems", 8),
 			ollama.F("maxItems", 20),
 			ollama.F("items", ollama.Str()),
 		)),
+		ollama.F("location", ollama.Str()),
+		ollama.F("remote_policy", ollama.Str()),
+		ollama.F("requirements", ollama.Obj(
+			ollama.F("type", "array"),
+			ollama.F("minItems", 3),
+			ollama.F("maxItems", 12),
+			ollama.F("items", ollama.Object(ollama.Obj(
+				ollama.F("kind", ollama.Str(kinds...)),
+				ollama.F("must_have", ollama.Obj(ollama.F("type", "boolean"))),
+				ollama.F("quote", capped(240)),
+				ollama.F("terms", ollama.Arr(capped(40), 6)),
+				ollama.F("text", ollama.Str()),
+			))),
+		)),
+		ollama.F("role", ollama.Str()),
+		ollama.F("seniority_level", ollama.Str("Junior", "Mid", "Senior", "Staff+", "Unspecified")),
+		ollama.F("tech_stack", ollama.Arr(ollama.Str(), 15)),
+		ollama.F("years_required", ollama.Int(0, 30)),
 	))
 }
 
@@ -180,17 +182,17 @@ type match struct {
 func stage2Schema() ollama.Schema {
 	return ollama.Object(ollama.Obj(
 		ollama.F("matches", ollama.Arr(ollama.Object(ollama.Obj(
-			ollama.F("req", ollama.Obj(ollama.F("type", "integer"), ollama.F("minimum", 1))),
-			// `pick` first so the model commits to a piece of evidence before it
-			// judges it — the axes are then about a fixed line, not a moving one.
+			// The model writes its note before it picks a line, and picks the
+			// line before the two axes judge it.
+			ollama.F("note", ollama.Str()),
 			ollama.F("pick", ollama.Str("A", "B", "C", "D", "none")),
+			ollama.F("req", ollama.Obj(ollama.F("type", "integer"), ollama.F("minimum", 1))),
 			ollama.F("same_activity", ollama.Obj(ollama.F("type", "boolean"))),
 			// Three-way, not boolean: plenty of requirements name no technology
 			// at all (a degree, communication, mentoring). Forcing a yes/no
 			// there made the model answer "no" and silently cost a full match
 			// 40% of its weight.
 			ollama.F("same_tooling", ollama.Str("same", "different", "not_applicable")),
-			ollama.F("note", ollama.Str()),
 		)), 0)),
 	))
 }

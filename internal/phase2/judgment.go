@@ -83,36 +83,30 @@ func stage3Schema(archetypes []string) ollama.Schema {
 	if len(archetypes) > 0 {
 		archetype = ollama.Str(archetypes...)
 	}
-	// Ollama compiles `format` into a decoding grammar that emits properties in
-	// *properties* order, so reordering them changes the context every later
-	// field is generated against — measured: identical dimensions, visibly
-	// different notes, soft_gaps and top_strengths.
+	// Alphabetical, the order Ollama generates them in: see ollama.Schema.
 	props := ollama.Obj(
-		ollama.F("cv_match", dim),
-		ollama.F("red_flags_score", dim),
 		ollama.F("archetype", archetype),
+		ollama.F("cv_match", dim),
+		ollama.F("final_decision", ollama.Str("Apply", "Research first", "Consider", "Skip")),
 		ollama.F("hard_stops", cappedArr(200, 6)),
-		ollama.F("soft_gaps", cappedArr(240, 5)),
-		ollama.F("top_strengths", cappedArr(160, 3)),
-		ollama.F("strategy", cappedArr(400, 4, 2)),
+		ollama.F("notes", capped(1500)),
 		ollama.F("personalisation", ollama.Obj(
 			ollama.F("type", "array"),
 			ollama.F("minItems", 3),
 			ollama.F("maxItems", 5),
 			ollama.F("items", ollama.Object(ollama.Obj(
-				ollama.F("section", capped(80)),
 				ollama.F("current", capped(400)),
 				ollama.F("proposed", capped(400)),
+				ollama.F("section", capped(80)),
 				ollama.F("why", capped(300)),
 			))),
 		)),
-		ollama.F("final_decision", ollama.Str("Apply", "Research first", "Consider", "Skip")),
-		ollama.F("notes", capped(1500)),
+		ollama.F("red_flags_score", dim),
+		ollama.F("soft_gaps", cappedArr(240, 5)),
+		ollama.F("strategy", cappedArr(400, 4, 2)),
+		ollama.F("top_strengths", cappedArr(160, 3)),
 	)
-	return ollama.Object(props,
-		"cv_match", "red_flags_score", "archetype", "hard_stops",
-		"soft_gaps", "top_strengths", "strategy", "personalisation",
-		"final_decision", "notes")
+	return ollama.Object(props)
 }
 
 // stageContext builds the shared prompt fragments: the numbered evidence table
