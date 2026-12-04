@@ -45,7 +45,8 @@ trusting a number in one.
 | `REWORK-PLAN.md` | the lean-report / posting-vocabulary / supervised-skills rework — status table, what is built, what is next, and what was ruled out |
 | `PHASE3-NEXT.md` | current attribution, open experiments, and ideas already closed — **read before re-opening any Phase 3 idea** |
 | `CV-GENERATION-BACKLOG.md` | candidate improvements to CV generation — the pick-list, most items now struck through with results |
-| `INFERENCE-EXPERIMENTS.md` | measured 2026-12-04. How `snipe-eval` splits across CPU and GPU, the llama.cpp settings benchmarked (threads, batch size, fit target, n-gram speculation), what shipped, and the power-profile and smaller-model experiments still open |
+| `INFERENCE-EXPERIMENTS.md` | measured 2026-12-04. How `snipe-eval` splits across CPU and GPU, the llama.cpp settings benchmarked (threads, batch size, fit target, n-gram speculation), what shipped, thermals and power profiles, two offers at once, Qwen3.6 and Gemma 4 on the quality gates, Gemma 4 shipped as the Phase 3 judge `snipe-judge` with its tailor and ats results, thinking, multi-token prediction and fit target through Ollama, a lower-bit Qwen3 quant, and why Phase 2 schemas list their keys alphabetically (Ollama sorts them, and that order measured better) |
+| `OLLAMA-SCHEMA-ORDER-BUG.md` | open upstream on 2026-12-04 (ollama/ollama#18717, fix in #18721). Ollama sorts the keys of a `format` schema for most models: how to check it still does, what to add to the issue, and which snipe callers change when the fix ships |
 
 ## Reference
 
