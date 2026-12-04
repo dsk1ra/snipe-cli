@@ -195,10 +195,10 @@ func requireModels(available []string, opt run.Options, cfg *config.Config) erro
 	if !opt.SkipPhase2 {
 		need = append(need, ollama.ModelEval, ollama.ModelEmbed)
 	}
-	// Phase 3 ranks the CV's bullets against the posting's requirements, so it
-	// needs the embedder even though it makes no generation call.
+	// Phase 3 ranks the CV's bullets against the posting's requirements with
+	// the embedder, then reranks them with the judge.
 	if !opt.SkipPhase3 {
-		need = append(need, ollama.ModelEmbed)
+		need = append(need, ollama.ModelEmbed, ollama.ModelJudge)
 	}
 	for _, want := range need {
 		if !hasModel(available, want) {

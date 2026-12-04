@@ -20,7 +20,7 @@ Rules for everything under `batch/`. The repo-wide data contract is in
 |-------|--------|-------|--------|
 | 1 pre-score | `internal/phase1` | `snipe-screen` (Qwen3 4B q8_0) | `batch/scores/<id>.json` |
 | 2 evaluate | `internal/phase2` | `snipe-eval` (Qwen3 30B-A3B Q4_K_M) | `reports/<NNN>-<slug>-<date>.md`, `batch/evals/<id>.json` |
-| 3 tailor CV | `internal/phase3` | `snipe-embed` selects, `snipe-eval` reranks when there are exemplars; `--writer adapt` adds `snipe-eval` rewrites and `bespoke-minicheck` checks | `output/<date>_<slug>_<NNN>/` |
+| 3 tailor CV | `internal/phase3` | `snipe-embed` selects, `snipe-judge` (Gemma 4 26B-A4B) reranks when there are exemplars; `--writer adapt` adds `snipe-eval` rewrites and `bespoke-minicheck` checks | `output/<date>_<slug>_<NNN>/` |
 
 `snipe-embed` (Qwen3 Embedding 0.6B q8_0) backs Phase 2's evidence matching and
 Phase 3's bullet selection (`internal/embed`). `snipe-cv` (Qwen2.5 7B Coder) is
@@ -250,7 +250,7 @@ carry a digit against a 72% base rate, and the swap fires on 42% of them. It cos
 one differentiator in 32 offers, so it is not eating the gain — but it is the
 first suspect for that ATS dip.
 
-That ranking is then reranked by `snipe-eval`, which grades each bullet 0–3 for
+That ranking is then reranked by `snipe-judge`, which grades each bullet 0–3 for
 the posting and is blended in at `cos + 0.10 × grade` (+0.10 pair accuracy
 against the human gold set, holds under a disjoint exemplar pair — see
 `docs/PHASE3-RETRIEVAL-LEDGER.md`). It is few-shot from two hand-labelled
@@ -364,6 +364,7 @@ ollama pull gemma3:4b-it-q8_0                    # gate ats only
 
 ollama create snipe-screen -f prompts/Modelfile.snipe-screen
 ollama create snipe-eval   -f prompts/Modelfile.snipe-eval
+ollama create snipe-judge  -f prompts/Modelfile.snipe-judge  # GGUF download: see the Modelfile
 ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 ```
 

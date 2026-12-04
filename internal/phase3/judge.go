@@ -18,7 +18,7 @@ import (
 // The LLM rerank, ported from cv-select.mjs's judgeGrades and goldset.mjs's
 // loadExemplars.
 //
-// snipe-eval grades every CV bullet 0-3 for the posting, few-shot from the gold
+// snipe-judge grades every CV bullet 0-3 for the posting, few-shot from the gold
 // set, and the grade is blended into the score as a flat JudgeBlend per point.
 // Its prompt is prompts/p3-judge.md, byte for byte the Node's JUDGE_SYSTEM: the
 // exemplars were graded against that wording and the +0.10 was measured with it.
@@ -102,7 +102,7 @@ func judgeKey(system string, shots []Shot) string {
 		return ""
 	}
 	b, _ := json.Marshal(shots) // map keys marshal sorted, so this is stable
-	sum := sha1.Sum(append([]byte(system+"\x00"), b...))
+	sum := sha1.Sum(append([]byte(ollama.ModelJudge+"\x00"+system+"\x00"), b...))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -214,9 +214,11 @@ func judgeGrades(ctx context.Context, ol *ollama.Client, system string, shots []
 	}
 	msgs = append(msgs, ollama.Message{Role: "user", Content: judgeUser(reqs, jd, list)})
 
+	// Ollama 0.31.1 counts Gemma 4 as a thinking model and then ignores the
+	// schema, so every reply came back without JSON; think: false restores it.
 	var reply gradeReply
 	err := ol.Chat(ctx, ollama.Request{
-		Model: ollama.ModelEval, Messages: msgs, Schema: judgeSchema,
+		Model: ollama.ModelJudge, Messages: msgs, Schema: judgeSchema, NoThink: true,
 		Options: ollama.Options{Temperature: 0, NumCtx: 12288, NumPredict: 1536},
 		Timeout: 180 * time.Second, Label: "p3.judge",
 	}, &reply)

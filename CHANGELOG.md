@@ -68,6 +68,18 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Phase 3 reranks bullets with `snipe-judge`, Gemma 4 26B-A4B
+  (`prompts/Modelfile.snipe-judge`), in place of `snipe-eval`. On the judge
+  gate, cold, judge alone went from 0.713 to 0.853 and the blend from 0.811 to
+  0.865, with 11 of 12 postings higher. On 16 tailored pages it changed 13.6
+  lines a page. Must-have evidence went from 0.841 to 0.854 under gemma3:4b
+  and from 0.572 to 0.610 under granite3.3:8b, and 3 pages leave one more job
+  with a single bullet. Ollama 0.31.1 drops the schema for Gemma 4 unless the
+  call sends `think: false`, so the judge does. `snipe run` checks for the
+  model before the first offer, and the p3.select cache key carries the
+  judge's name, so selections made by the old judge are redone. Ollama swaps
+  the two models once a batch. Download the GGUF named in the Modelfile, then
+  `ollama create snipe-judge -f prompts/Modelfile.snipe-judge`.
 - `snipe-eval` runs with `num_thread 4` and `num_batch 2048`. Generation reads
   the model's experts from RAM and is bound by memory bandwidth, so 4 threads
   beat Ollama's 8: 22.9 to 26.5 tok/s with byte-identical output. The larger

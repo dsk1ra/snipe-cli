@@ -118,14 +118,14 @@ func TestJudgeBlendsGrades(t *testing.T) {
 		}
 	}
 
-	// The request is the Node's: eval model, temp 0, few-shot, shot answer is
-	// the human's picks as 3 and the rest 0.
+	// The request is the Node's: judge model with think off, temp 0,
+	// few-shot, shot answer is the human's picks as 3 and the rest 0.
 	if len(f.chats) != 1 {
 		t.Fatalf("%d chat calls, want 1", len(f.chats))
 	}
 	c := f.chats[0]
-	if c["model"] != ollama.ModelEval {
-		t.Errorf("model %v", c["model"])
+	if c["model"] != ollama.ModelJudge || c["think"] != false {
+		t.Errorf("model %v think %v", c["model"], c["think"])
 	}
 	o := c["options"].(map[string]any)
 	if o["temperature"] != 0.0 || o["num_ctx"] != 12288.0 || o["num_predict"] != 1536.0 {

@@ -24,7 +24,8 @@ const DefaultURL = "http://localhost:11434"
 // Model names, built once from the Modelfiles (see prompts/Modelfile.*).
 const (
 	ModelScreen = "snipe-screen" // Phase 1 pre-score, Qwen3 4B
-	ModelEval   = "snipe-eval"   // Phase 2 judgment + Phase 3 rerank, Qwen3 30B-A3B
+	ModelEval   = "snipe-eval"   // Phase 2 judgment, Qwen3 30B-A3B
+	ModelJudge  = "snipe-judge"  // Phase 3 bullet rerank, Gemma 4 26B-A4B
 	ModelEmbed  = "snipe-embed"  // Qwen3 Embedding 0.6B
 )
 
