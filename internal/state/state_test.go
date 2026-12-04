@@ -40,6 +40,29 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+// A failed eval's error can quote the model's multi-line reply. Saved raw, it
+// split the row, and every later Load failed on "want 10 columns, got 9".
+func TestErrorWithNewlinesStaysOnItsRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "local-state.tsv")
+	in := map[int]Row{
+		43: {ID: 43, URL: "u43", P2Status: P2Failed, Error: "no JSON in model response: {\n  \"company\":\t\"x\",\r\n"},
+		44: {ID: 44, URL: "u44", P2Status: P2Evaled, ReportNum: "501"},
+	}
+	if err := Save(path, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `no JSON in model response: {   "company": "x",  `; out[43].Error != want {
+		t.Errorf("error %q, want %q", out[43].Error, want)
+	}
+	if out[44] != in[44] {
+		t.Errorf("row 44: got %+v", out[44])
+	}
+}
+
 func TestLoadRejectsShortRow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.tsv")
 	writeFile(t, path, Header+"\n1\thttp://x\tscored\n")

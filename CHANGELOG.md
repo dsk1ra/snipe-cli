@@ -180,6 +180,11 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Fixed
 
+- A failed Phase 2 call could break `batch/state/local-state.tsv`. The error
+  column quotes the model's reply, and a reply with newlines split its row, so
+  every later `snipe run` stopped on "want 10 columns, got 9" until the file
+  was fixed by hand. Tabs and newlines in a cell are now written as spaces.
+  Seen with Qwen3.6, whose stage 1 ran to its 1,800-token cap on one offer.
 - A project whose meta line has no badge (`Java 21, Kafka | 2025`) printed
   without its tech list and period: the parser wanted a bold badge first.
   cv.md dropped two badges on 2026-12-03.

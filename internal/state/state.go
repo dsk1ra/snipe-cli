@@ -80,17 +80,21 @@ func (r Row) HasReport() bool { return r.ReportNum != "" && r.ReportNum != None 
 
 func (r Row) fields() []string {
 	return []string{
-		strconv.Itoa(r.ID), r.URL, dash(r.P1Status), dash(r.P1Score), dash(r.Archetype),
+		strconv.Itoa(r.ID), oneLine.Replace(r.URL), dash(r.P1Status), dash(r.P1Score), dash(r.Archetype),
 		dash(r.P2Status), dash(r.ReportNum), dash(r.P3Status), dash(r.Error),
 		strconv.Itoa(r.Retries),
 	}
 }
 
+// oneLine keeps a cell on its row. An error can quote a model reply, and one
+// newline in it split a row and stopped every later run from loading the file.
+var oneLine = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ")
+
 func dash(s string) string {
 	if s == "" {
 		return None
 	}
-	return s
+	return oneLine.Replace(s)
 }
 
 func parseRow(line string) (Row, error) {
