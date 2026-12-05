@@ -20,7 +20,7 @@ func content() fill.Content {
 
 func TestTargetsNumberInPageOrder(t *testing.T) {
 	var ids []string
-	for _, tg := range Targets(content()) {
+	for _, tg := range Targets(content(), nil) {
 		ids = append(ids, tg.ID)
 	}
 	if got := len(ids); got != 4 || ids[0] != "B1" || ids[2] != "K1" || ids[3] != "K2" {
@@ -30,7 +30,7 @@ func TestTargetsNumberInPageOrder(t *testing.T) {
 
 func TestVet(t *testing.T) {
 	jd := "We want RESTful API services on Postgres, with Kafka and Terraform. Mentoring is a plus."
-	tg := Targets(content())
+	tg := Targets(content(), nil)
 	for name, tc := range map[string]struct {
 		p    proposal
 		keep bool
@@ -62,9 +62,11 @@ func TestApplyOnlyTakesAcceptedAndLeavesTheOriginal(t *testing.T) {
 		{ID: "K1", Kind: Skill, Old: "PostgreSQL", New: "Postgres", State: Accepted},
 		{ID: "K9", Kind: Skill, Old: "gone since", New: "x", State: Accepted},
 	}
+	// K9's item is in no pick, but the ranked block prints items the picks never
+	// held, so its respelling is kept as an alias and counts.
 	got, n := Apply(c, items)
-	if n != 2 {
-		t.Errorf("applied %d, want 2", n)
+	if n != 3 {
+		t.Errorf("applied %d, want 3", n)
 	}
 	if b := got.Experience[0].Bullets; b[0] != "Built RESTful API services" || b[1] != c.Experience[0].Bullets[1] {
 		t.Errorf("bullets %q", b)

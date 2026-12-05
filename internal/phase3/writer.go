@@ -282,18 +282,27 @@ const (
 // cost 4.4 rendered lines, on a page whose whole evidence budget is 21.
 //
 //  1. the posting's own terms — one of SkillForms, as a whole phrase
-//  2. what cv.md ties to them — relatedToJd, so Java brings Spring Boot
-//  3. a floor in cv.md's order — minItems, so nothing reads as pandering
+//  2. what a concept the posting uses covers — concepts, so NoSQL brings MongoDB
+//  3. what cv.md ties to them — relatedToJd, so Java brings Spring Boot
+//  4. a floor in cv.md's order — minItems, so nothing reads as pandering
 //
-// Tier 3 is the guard against optimising the metric into a lie: a block holding
-// only what the posting asked for drops the distinctive evidence, Rust vanishing
-// off a Java posting.
+// The floor is the guard against optimising the metric into a lie: a block
+// holding only what the posting asked for drops the distinctive evidence, Rust
+// vanishing off a Java posting.
 //
 // aliases are config/skills.yml's approved spellings, keyed by item lowercased.
 // An item the posting names only by an alias counts as named, and prints in the
 // posting's spelling: "REST APIs" ships as "RESTful APIs" to a posting that says
 // so. Nil keeps cv.md's own strings.
-func SelectSkills(cvText, jdText string, maxCats, maxItems, minItems int, aliases map[string][]string) []SkillPick {
+//
+// concepts are config/skills.yml's links from a practice to the items that are
+// it. A posting asking for "SQL and NoSQL" names no database, so whole-phrase
+// naming cut the Data row from a CV whose page then claimed no database at all;
+// the embedder could not stand in (AUC 0.72-0.78 against hand labels, "well-
+// tested" never reaching TDD), so the links are hand-approved like aliases.
+// One hop: a covered item is not named, so it seeds no related items and prints
+// in cv.md's spelling. A category holding one is protected like a named one.
+func SelectSkills(cvText, jdText string, maxCats, maxItems, minItems int, aliases, concepts map[string][]string) []SkillPick {
 	jd := map[string]bool{}
 	for _, t := range tokenize(jdText) {
 		jd[t] = true
@@ -364,6 +373,18 @@ func SelectSkills(cvText, jdText string, maxCats, maxItems, minItems int, aliase
 	}
 	related := relatedToJd(cvText, all, named)
 
+	covered := map[string]bool{}
+	for concept, items := range concepts {
+		for _, f := range SkillForms(concept, nil) {
+			if strings.Contains(jdNorm, NormPhrase(f)) {
+				for _, it := range items {
+					covered[strings.ToLower(strings.TrimSpace(it))] = true
+				}
+				break
+			}
+		}
+	}
+
 	type ranked struct {
 		item  string // as the block prints it
 		cv    string // as cv.md writes it
@@ -387,6 +408,8 @@ func SelectSkills(cvText, jdText string, maxCats, maxItems, minItems int, aliase
 			t := 0
 			switch {
 			case h > 0:
+				t = 3
+			case covered[strings.ToLower(item)]:
 				t = 2
 			case related[item]:
 				t = 1
@@ -430,7 +453,7 @@ func SelectSkills(cvText, jdText string, maxCats, maxItems, minItems int, aliase
 			// scoring higher on many weak matches: "Databases & Caching" placed
 			// seventh of six on two postings, which is how PostgreSQL and MySQL
 			// went missing from CVs that claim both.
-			if r.tier == 2 {
+			if r.tier >= 2 { // named, or covered by a concept the posting used
 				out.named = true
 			}
 		}

@@ -62,8 +62,8 @@ recommendation.
 Phase 3 writes no bullets of its own. They reach the page worded as `cv.md` words
 them, ranked by embedding against the posting's requirements and reranked by
 `snipe-judge`; deleting that rewrite call measured better than keeping it, and
-better than swapping in a larger model. The skills block ships the categories a
-posting actually named rather than the whole taxonomy, and a density ladder
+better than swapping in a larger model. The skills block prints only skills the
+page itself proves, the ones the posting names first, and a density ladder
 tightens the layout until the PDF fits one page.
 
 ---

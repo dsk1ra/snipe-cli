@@ -13,9 +13,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsk1ra/snipe-cli/internal/adapt"
+	"github.com/dsk1ra/snipe-cli/internal/config"
 	"github.com/dsk1ra/snipe-cli/internal/fill"
 	"github.com/dsk1ra/snipe-cli/internal/ledger"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/phase3"
 	"github.com/dsk1ra/snipe-cli/internal/state"
 	"github.com/dsk1ra/snipe-cli/internal/suggest"
 )
@@ -62,7 +64,12 @@ func openTailor(l paths.Layout, c *state.Cache, info rowInfo) tea.Cmd {
 		if err != nil {
 			return tailorMsg{err: fmt.Errorf("cv-content.json: %w", err)}
 		}
-		s := &tailorScreen{l: l, id: info.ID, title: info.Label, dir: dir, targets: suggest.Targets(content)}
+		var skills []fill.SkillRow
+		jd, _ := os.ReadFile(filepath.Join(dir, "job-description.txt"))
+		if cfg, err := config.Load(l); err == nil {
+			skills, _ = phase3.PrintedSkills(cfg, content, string(jd))
+		}
+		s := &tailorScreen{l: l, id: info.ID, title: info.Label, dir: dir, targets: suggest.Targets(content, skills)}
 		if s.items, err = suggest.Load(dir); err != nil {
 			return tailorMsg{err: err}
 		}

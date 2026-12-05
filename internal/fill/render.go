@@ -2,6 +2,7 @@ package fill
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
@@ -47,11 +48,9 @@ func Render(template string, cv CV, c Content, cand config.Candidate, opt Opts) 
 	if len(cv.Certs) > 0 {
 		eduHeading = `Education \& Certifications`
 	}
-	exp, expText := buildExperience(cv.Exp, c.Experience, opt.MaxBullets)
-	proj, projText := buildProjects(cv.Projects, c.projects(), opt.MaxProjBullets)
-	// ResolveSkills runs uncapped (0) so padding can fill rows the filter then
-	// removes; the cap applies after, to what the page proves.
-	skills := EvidencedSkills(ResolveSkills(cv.Skills, c, 0, opt.CVText), cv.Skills, append(expText, projText...), opt.JDText, opt.MaxSkills)
+	exp, _ := buildExperience(cv.Exp, c.Experience, opt.MaxBullets)
+	proj, _ := buildProjects(cv.Projects, c.projects(), opt.MaxProjBullets)
+	skills, _ := Skills(cv, c, opt)
 	return strings.NewReplacer(
 		"{{NAME}}", latex.Escape(cand.FullName),
 		"{{TARGET_ROLE}}", targetRole,
@@ -65,4 +64,33 @@ func Render(template string, cv CV, c Content, cand config.Candidate, opt Opts) 
 		"{{SECTION_SKILLS}}", "Technical Skills",
 		"{{SKILLS}}", BuildSkills(skills),
 	).Replace(template)
+}
+
+// Skills is the block Render prints, and the page text (shown bullets and tech
+// lines) it was proven against.
+func Skills(cv CV, c Content, opt Opts) ([]SkillRow, []string) {
+	_, expText := buildExperience(cv.Exp, c.Experience, opt.MaxBullets)
+	_, projText := buildProjects(cv.Projects, c.projects(), opt.MaxProjBullets)
+	ev := append(expText, projText...)
+	if strings.TrimSpace(opt.JDText) == "" {
+		// ResolveSkills runs uncapped (0) so padding can fill rows the filter
+		// then removes; the cap applies after, to what the page proves.
+		return EvidencedSkills(ResolveSkills(cv.Skills, c, 0, opt.CVText), ev, opt.MaxSkills), ev
+	}
+	tech := map[string]bool{}
+	for _, p := range cv.Projects {
+		tech[p.Tech] = true
+	}
+	if len(c.respelled) > 0 {
+		aliases := map[string][]string{}
+		for k, v := range opt.Aliases {
+			aliases[k] = v
+		}
+		for _, r := range c.respelled {
+			k := strings.ToLower(r[0])
+			aliases[k] = slices.Concat(aliases[k], []string{r[1]})
+		}
+		opt.Aliases = aliases
+	}
+	return rankSkills(cv.Skills, ev, tech, opt), ev
 }

@@ -33,6 +33,7 @@ metric: it is the case study in a metric suite that scored an empty CV perfectly
 |---|---|
 | `CV-ONE-PAGE-PLAN.md` | the measurements motivating the one-page push |
 | `CV-ONE-PAGE-EXPERIMENTS.md` | the falsifiable part — what gets run and what number decides it. §1 is the Phase 3 A/A noise floor |
+| `SKILLS-BLOCK.md` | measured 2026-12-04. What to measure in the skills block so it is full but not stuffed (thresholds calibrated on blind judgements), the variants tried against 50 labelled CVs, and the ranked block that shipped with `gate block` |
 
 ## Planning documents (not results)
 

@@ -57,7 +57,8 @@ their own thing.
 The Node implementation this replaced, with the oracle and the sweeps that
 measured the tuned constants, is at the `oracle/node-complete` tag. `cmd/gate`
 measures the Go pipeline against hand labels and the cached postings instead:
-`gate goldset` asks a human, `gate skills` and `gate tailor` score the page.
+`gate goldset` asks a human, `gate skills`, `gate block` and `gate tailor` score
+the page.
 
 ## Data contract
 

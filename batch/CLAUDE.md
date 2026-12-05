@@ -153,6 +153,26 @@ now passes no `--max-skills` at all. **Worth `skill_coverage` 0.932 → 1.000**
 p<0.001) against a 0.000 A/A floor, with 52 → 30 items, 979 → 958 px, and every
 falsity metric and the one-page rate unmoved.
 
+**Concepts cover what whole-phrase naming cannot** (`concepts:` in
+`config/skills.yml`, prototype of 2026-12-03). Cancer Research UK's posting asked
+for "SQL and NoSQL", "well-tested code" and "SRE", named no database, test tool or
+SLO, and got a block with no Data row: five categories were named, so the cap cut
+every other one. The embedder could not stand in. Ranking the 121 cv.md items
+against that posting gave AUC 0.72 against Block B and 0.78 against the posting's
+sentences with the retrieval instruction, and TDD, Jest and unit testing never
+reached the top 20. One 30B call returned 82 of 121 items (precision 0.46), and
+a graded version timed out at 5 minutes. So a concept is a hand-approved
+one-hop link, like an alias: its items rank between named and related, protect
+their category, and print in cv.md's spelling. The first 10 concepts change 204
+of 596 cached blocks for +0.6 items and about +0.09 lines each, with named
+skills carried unmoved at 4,539. The gate prints each concept's firing rate.
+All 10 fire on 1-14% of postings. `APIs: [REST]` fires on 34% and is kept
+anyway because it is accurate. `APIs: [REST, Express]` put Express on 52
+postings that name no Node, JavaScript or TypeScript, so Express hangs off
+`Node.js` instead (0 such postings). With the 12 concepts, 295 of 596 blocks
+change for +0.7 items and +0.11 lines. Not yet run through `gate p3` or the
+one-page rate.
+
 Three bugs were in the way, each of which silently deleted a real skill:
 
 - **`parseSkillCategories` dropped every parenthesis**, so `Message Queues

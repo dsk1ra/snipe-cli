@@ -60,8 +60,10 @@ func (t *Tailor) Suggest(ctx context.Context, id int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	skills, _ := PrintedSkills(t.Cfg, f.content, f.jd)
 	items, err := suggest.Generate(ctx, t.OL, id, suggest.Input{
 		Content: f.content, CVText: t.Cfg.CVRaw, JD: f.jd, System: string(system),
+		Skills: skills,
 	})
 	if err != nil {
 		return 0, err

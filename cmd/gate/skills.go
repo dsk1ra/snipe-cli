@@ -58,9 +58,20 @@ func gateSkills(home string, sweep bool) int {
 			fmt.Printf("  unmatched alias key %q — no cv.md skill item is spelled that way\n", k)
 		}
 	}
+	for c, its := range cfg.Concepts {
+		for _, it := range its {
+			if !known[strings.ToLower(strings.TrimSpace(it))] {
+				fmt.Printf("  concept %q lists %q — no cv.md skill item is spelled that way\n", c, it)
+			}
+		}
+	}
 	if sweep {
 		return sweepSkills(cfg, files, items)
 	}
+	if len(cfg.Concepts) > 0 {
+		gateConcepts(cfg, files)
+	}
+	concepts := cfg.Concepts
 
 	// Scored twice per posting, paired: the block as selected without the
 	// aliases, and with them. The definition of asked is the same for both.
@@ -69,7 +80,7 @@ func gateSkills(home string, sweep bool) int {
 	misses := map[string]int{}
 	pageOf := func(jd string, aliases map[string][]string) string {
 		var page []string
-		for _, p := range phase3.SelectSkills(cfg.CVRaw, jd, phase3.SkillCats, phase3.SkillItems, phase3.SkillFloor, aliases) {
+		for _, p := range phase3.SelectSkills(cfg.CVRaw, jd, phase3.SkillCats, phase3.SkillItems, phase3.SkillFloor, aliases, concepts) {
 			page = append(page, p.Items)
 		}
 		return phase3.NormPhrase(strings.Join(page, ", "))
@@ -192,10 +203,6 @@ func sweepSkills(cfg *config.Config, files []string, items []string) int {
 		jds = append(jds, j)
 	}
 
-	// ponytail: lines are estimated, not rendered — one line per lineChars of
-	// "Category: items". Good for comparing rows; check one real PDF before
-	// trusting an absolute figure.
-	const lineChars = 115
 	fmt.Printf("%-10s %9s %8s %10s %9s %10s %8s\n",
 		"cats/items/min", "named kept", "cats", "over cap", "items", "unasked", "lines")
 	for _, g := range [][3]int{
@@ -206,7 +213,7 @@ func sweepSkills(cfg *config.Config, files []string, items []string) int {
 	} {
 		var asked, kept, cats, maxCats, over, nItems, unasked, lines int
 		for _, j := range jds {
-			block := phase3.SelectSkills(cfg.CVRaw, j.text, g[0], g[1], g[2], cfg.Aliases)
+			block := phase3.SelectSkills(cfg.CVRaw, j.text, g[0], g[1], g[2], cfg.Aliases, cfg.Concepts)
 			cats += len(block)
 			if len(block) > maxCats {
 				maxCats = len(block)
@@ -217,7 +224,7 @@ func sweepSkills(cfg *config.Config, files []string, items []string) int {
 			var page []string
 			for _, c := range block {
 				page = append(page, c.Items)
-				lines += (len(c.Category) + 2 + len(c.Items) + lineChars - 1) / lineChars
+				lines += blockLines([]phase3.SkillPick{c})
 				for _, it := range strings.Split(c.Items, ", ") {
 					nItems++
 					_, hit := j.used[it]
@@ -252,4 +259,96 @@ func sweepSkills(cfg *config.Config, files []string, items []string) int {
 			float64(lines)/n)
 	}
 	return 0
+}
+
+// blockLines estimates a skills block's rendered lines.
+//
+// ponytail: estimated, not rendered — one line per 115 characters of
+// "Category: items". Good for comparing blocks; check one real PDF before
+// trusting an absolute figure.
+func blockLines(block []phase3.SkillPick) int {
+	const lineChars = 115
+	n := 0
+	for _, c := range block {
+		n += (len(c.Category) + 2 + len(c.Items) + lineChars - 1) / lineChars
+	}
+	return n
+}
+
+// gateConcepts reports what config/skills.yml's concepts do, paired over every
+// cached posting: how often each fires (one firing on most postings is a word,
+// not a concept — "engineering" named a category in 241 of 351), and what the
+// block gains with them on. Both arms use the aliases, as production does.
+func gateConcepts(cfg *config.Config, files []string) {
+	type arm struct{ cats, items, lines int }
+	var off, on arm
+	changed := 0
+	fires := map[string]int{}
+	gained := map[string]int{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		jd := string(b)
+		norm := phase3.NormPhrase(jd)
+		for c := range cfg.Concepts {
+			for _, form := range phase3.SkillForms(c, nil) {
+				if strings.Contains(norm, phase3.NormPhrase(form)) {
+					fires[c]++
+					break
+				}
+			}
+		}
+		a := phase3.SelectSkills(cfg.CVRaw, jd, phase3.SkillCats, phase3.SkillItems, phase3.SkillFloor, cfg.Aliases, nil)
+		z := phase3.SelectSkills(cfg.CVRaw, jd, phase3.SkillCats, phase3.SkillItems, phase3.SkillFloor, cfg.Aliases, cfg.Concepts)
+		had := map[string]bool{}
+		for _, r := range []struct {
+			t     *arm
+			block []phase3.SkillPick
+		}{{&off, a}, {&on, z}} {
+			r.t.cats += len(r.block)
+			r.t.lines += blockLines(r.block)
+			for _, c := range r.block {
+				for _, it := range strings.Split(c.Items, ", ") {
+					r.t.items++
+					if r.t == &off {
+						had[it] = true
+					} else if !had[it] {
+						gained[it]++
+					}
+				}
+			}
+		}
+		if fmt.Sprint(a) != fmt.Sprint(z) {
+			changed++
+		}
+	}
+	n := float64(len(files))
+	fmt.Printf("concepts %d  postings whose block changes %d of %d\n", len(cfg.Concepts), changed, len(files))
+	for _, r := range []struct {
+		name string
+		t    arm
+	}{{"without concepts", off}, {"with concepts", on}} {
+		fmt.Printf("  %-16s cats %.2f  items %.1f  lines ~%.2f\n", r.name, float64(r.t.cats)/n, float64(r.t.items)/n, float64(r.t.lines)/n)
+	}
+	var cs []string
+	for c := range cfg.Concepts {
+		cs = append(cs, c)
+	}
+	sort.Slice(cs, func(i, j int) bool { return fires[cs[i]] > fires[cs[j]] })
+	for _, c := range cs {
+		fmt.Printf("  fires on %3d (%2.0f%%)  %s → %s\n", fires[c], 100*float64(fires[c])/n, c, strings.Join(cfg.Concepts[c], ", "))
+	}
+	var gs []string
+	for g := range gained {
+		gs = append(gs, g)
+	}
+	sort.Slice(gs, func(i, j int) bool { return gained[gs[i]] > gained[gs[j]] })
+	if len(gs) > 15 {
+		gs = gs[:15]
+	}
+	for _, g := range gs {
+		fmt.Printf("  gained ×%-3d %s\n", gained[g], g)
+	}
 }

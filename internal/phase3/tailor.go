@@ -227,6 +227,7 @@ func (t *Tailor) params(content fill.Content, jd, role, tpl, out string, extra [
 		Template: tpl, CV: fill.ParseCV(t.Cfg.CVRaw), Content: content,
 		Candidate: t.Cfg.Candidate, CVText: t.Cfg.CVRaw, JDText: jd,
 		TargetRole: levelFreeTitle(role), OutPath: out, Approved: append(approved, extra...),
+		Aliases: t.Cfg.Aliases, Concepts: t.Cfg.Concepts,
 	}
 }
 
@@ -271,7 +272,7 @@ func (t *Tailor) buildAt(score map[string]float64, jd string, budget float64) fi
 	opt.MaxProjects = 3
 	sel := cvselect.Select(t.Cfg.CVRaw, func(b string) float64 { return score[b] }, opt)
 
-	c := VerbatimContent(sel.CV, t.Cfg.CVRaw, jd, 4, t.Cfg.Aliases)
+	c := VerbatimContent(sel.CV, t.Cfg.CVRaw, jd, 4, t.Cfg.Aliases, t.Cfg.Concepts)
 
 	// The length floor is asserted a second time, against the FULL cv.md, which
 	// is where local-pdf-offer.mjs asserts it — after the guards, not inside the

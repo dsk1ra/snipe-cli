@@ -90,7 +90,7 @@ func TestASentenceFinalDotDoesNotHideAMatch(t *testing.T) {
 // one the posting named is never cut for budget.
 func TestSelectSkillsKeepsWhatThePostingNamed(t *testing.T) {
 	jd := "We need Rust and AES-256-GCM encryption experience."
-	got := SelectSkills(writerCV, jd, 6, 12, 3, nil)
+	got := SelectSkills(writerCV, jd, 6, 12, 3, nil, nil)
 
 	if len(got) != 3 {
 		t.Fatalf("got %d categories, want all 3 within budget: %+v", len(got), got)
@@ -110,7 +110,7 @@ func TestSelectSkillsKeepsWhatThePostingNamed(t *testing.T) {
 	}
 
 	// A tight budget drops what the posting did not name, and only that.
-	tight := SelectSkills(writerCV, jd, 2, 12, 3, nil)
+	tight := SelectSkills(writerCV, jd, 2, 12, 3, nil, nil)
 	for _, c := range tight {
 		if c.Category == "Cloud" {
 			t.Errorf("dropped a named category before an unnamed one: %+v", tight)
@@ -125,7 +125,7 @@ func TestSelectSkillsNamesWholeFormsOnly(t *testing.T) {
 		"**Cloud:** AWS, Docker\n**Practice:** System Design, TypeScript / JavaScript", 1)
 	cats := func(jd string) string {
 		var out []string
-		for _, c := range SelectSkills(cv, jd, 0, 12, 1, nil) {
+		for _, c := range SelectSkills(cv, jd, 0, 12, 1, nil, nil) {
 			out = append(out, c.Category)
 		}
 		return strings.Join(out, ",")
@@ -149,7 +149,7 @@ func TestSelectSkillsNamesWholeFormsOnly(t *testing.T) {
 // for an unnamed category goes to the one the posting is about.
 func TestSelectSkillsRanksUnnamedByOverlap(t *testing.T) {
 	cv := "## Skills\n\n**Data:** PostgreSQL, MySQL\n**Security:** supply chain security, threat modelling\n"
-	got := SelectSkills(cv, "Help us keep the company's security strong.", 1, 7, 1, nil)
+	got := SelectSkills(cv, "Help us keep the company's security strong.", 1, 7, 1, nil, nil)
 	if len(got) != 1 || got[0].Category != "Security" {
 		t.Errorf("picked %+v, want Security over Data, which only comes first in cv.md", got)
 	}
@@ -180,7 +180,7 @@ func TestSelectSkillsAgainstTheRealCV(t *testing.T) {
 	if len(cats) < 4 {
 		t.Fatalf("parsed %d skill categories out of cv.md, want the real block", len(cats))
 	}
-	got := SelectSkills(string(b), "Backend engineer: Java, Spring Boot, Kafka, PostgreSQL, Kubernetes on AWS.", SkillCats, SkillItems, SkillFloor, nil)
+	got := SelectSkills(string(b), "Backend engineer: Java, Spring Boot, Kafka, PostgreSQL, Kubernetes on AWS.", SkillCats, SkillItems, SkillFloor, nil, nil)
 	if len(got) == 0 || len(got) > SkillCats {
 		t.Fatalf("selected %d categories, want 1..%d", len(got), SkillCats)
 	}
@@ -195,7 +195,7 @@ func TestSelectSkillsAgainstTheRealCV(t *testing.T) {
 func TestSelectSkillsPrintsThePostingsSpelling(t *testing.T) {
 	aliases := map[string][]string{"java": {"JVM", "JVM languages"}}
 	items := func(jd string, aliases map[string][]string) string {
-		for _, c := range SelectSkills(writerCV, jd, 6, 12, 1, aliases) {
+		for _, c := range SelectSkills(writerCV, jd, 6, 12, 1, aliases, nil) {
 			if c.Category == "Languages" {
 				return c.Items
 			}
@@ -227,7 +227,7 @@ func TestSelectSkillsPrintsEachSkillOnce(t *testing.T) {
 		"ai-assisted development": {"AI tooling"},
 	}
 	jd := "Coder embraces the use of AI tools. Using AI tooling for take-home assessments is permitted."
-	got := SelectSkills(cv, jd, 6, 12, 1, aliases)
+	got := SelectSkills(cv, jd, 6, 12, 1, aliases, nil)
 	if len(got) != 1 || got[0].Items != "AI tools, AI-assisted development" {
 		t.Errorf("block reads %+v, want AI tools once and the second item in cv.md's spelling", got)
 	}
@@ -248,10 +248,38 @@ func TestSelectSkillsPrintsEachSkillOnce(t *testing.T) {
 // posting names one of them.
 func TestSkillsNeverPrintHumanLanguages(t *testing.T) {
 	cv := writerCV + "\n## Languages\n\n- English: Advanced (C1 certified)\n- Welsh: Native\n"
-	c := VerbatimContent(cv, cv, "Rust engineer. Fluent in English and Welsh.", 0, nil)
+	c := VerbatimContent(cv, cv, "Rust engineer. Fluent in English and Welsh.", 0, nil, nil)
 	for _, r := range fill.ResolveSkills(fill.ParseCV(cv).Skills, c, 0, cv) {
 		if strings.Contains(r.Category+r.Items, "Welsh") {
 			t.Errorf("human language on the page: %+v", r)
 		}
+	}
+}
+
+// A posting asking for "NoSQL" names no database, and whole-phrase naming cut
+// the Data row. A concept from config/skills.yml covers the items, protects
+// their category like a named one, and prints cv.md's spelling, not its own.
+func TestSelectSkillsConceptProtectsItsCategory(t *testing.T) {
+	cv := writerCV + "**Data:** PostgreSQL, MongoDB, Redis\n"
+	jd := "Java and Rust on AWS, with SQL and NoSQL databases."
+	rows := func(concepts map[string][]string) map[string]string {
+		out := map[string]string{}
+		for _, c := range SelectSkills(cv, jd, 2, 12, 1, nil, concepts) {
+			out[c.Category] = c.Items
+		}
+		return out
+	}
+	if got := rows(nil); got["Data"] != "" {
+		t.Fatalf("without concepts Data should lose to the named rows: %v", got)
+	}
+	got := rows(map[string][]string{"NoSQL": {"mongodb", "Redis"}})
+	if got["Data"] != "MongoDB, Redis" {
+		t.Errorf("Data reads %q, want the covered items in cv.md's spelling", got["Data"])
+	}
+	if got["Languages"] == "" || got["Cloud"] == "" {
+		t.Errorf("a concept displaced a named row: %v", got)
+	}
+	if got["Security"] != "" {
+		t.Errorf("Security was neither named nor covered, so the cap should cut it: %v", got)
 	}
 }

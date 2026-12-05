@@ -21,3 +21,19 @@ aliases:
   PostgreSQL: [Postgres]
   Kubernetes: [K8s]
   Go: [Golang]
+
+# concepts: one hop from a word a posting uses for a practice to the cv.md items
+# that are that practice. "SQL and NoSQL databases" names no database, so without
+# this the Data row was cut from postings that asked for databases.
+# Rules:
+# - Items are spelled exactly as the skills block parses them from cv.md.
+#   `go run ./cmd/gate skills .` lists any that are not, and how often each
+#   concept fires.
+# - The concept never prints. Its items print in cv.md's spelling, and their
+#   category is kept like one the posting named.
+# - One hop. A covered item does not bring in what cv.md writes next to it.
+# - Skip words most postings use ("engineering", "distributed systems"). The
+#   gate's firing rate shows them.
+concepts:
+  NoSQL: [MongoDB, Redis]
+  well-tested: [unit testing, TDD]
