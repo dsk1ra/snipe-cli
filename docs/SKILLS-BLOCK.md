@@ -295,7 +295,9 @@ offers of the second run, bullets went from 540 to 541, all on one page, and
 the block from 4.0 lines to 4.3. Bullet selection does not read concepts, but
 the longer block moved the refill's line budget, and 18 of the 43 offers swapped
 some bullets. A blind judge preferred the new page on 9 of them, the old on 7,
-and called 2 the same, so the swaps are not a loss.
+and called 2 the same. A second pass with the pages in the other order gave 8,
+7 and 3; the passes agreed on 15 offers, 7 for the new page, 6 for the old and
+2 the same. The swaps are not a loss.
 
 `table partitioning: [partitioning]` in aliases was the wrong way round, so
 it was removed: cv.md's item is `partitioning`, so the key matched nothing and
