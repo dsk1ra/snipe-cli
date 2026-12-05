@@ -287,17 +287,21 @@ on 30% of postings but which lowers noise through the shipped code, and the
 Claude Code one, which is also a claim about AI skills to weigh before adding.
 `authentication` makes the block slightly worse, and the rest change nothing.
 
-`table partitioning: [partitioning]` in aliases is the wrong way round:
-cv.md's item is `partitioning`, so the key matches nothing and the entry does
-nothing. The only bullet that says partitioning is about Kafka partitioning,
+The person added the `databases` and Claude Code entries on 2026-12-05 and
+removed the `table partitioning` alias. Together, on the 50 labelled CVs, the
+share of asked skills printed went from 84.7% to 88.5%, relevant items from
+12.4 to 12.8 and noise from 4.2 to 4.0. Through the full build on the 43
+offers of the second run, bullets went from 540 to 541, all on one page, and
+the block from 4.0 lines to 4.3. Bullet selection does not read concepts, but
+the longer block moved the refill's line budget, and 18 of the 43 offers swapped
+some bullets. A blind judge preferred the new page on 9 of them, the old on 7,
+and called 2 the same, so the swaps are not a loss.
+
+`table partitioning: [partitioning]` in aliases was the wrong way round, so
+it was removed: cv.md's item is `partitioning`, so the key matched nothing and
+the entry did nothing. The only bullet that says partitioning is about Kafka partitioning,
 which proves cv.md's Data item `partitioning` on the page. If the Data item
 means table partitioning, no bullet backs it.
-
-## Left to the person
-
-- Whether to add the `databases` and Claude Code concept entries above to
-  `config/skills.yml`, which is the user layer and is never edited for you.
-- `table partitioning: [partitioning]` in aliases, which matches nothing.
 
 ## Data
 
