@@ -225,6 +225,11 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Fixed
 
+- Phase 1 failed every offer with "cudaMalloc failed: out of memory" when the
+  dGPU also drove both screens: the desktop took ~1.2 GB and `snipe-screen`,
+  forced onto the GPU whole, needs 5.2 GB of the card's 6. A failed load now
+  retries once with 33 of its 37 layers on the GPU, ~37 tok/s against ~60.
+  Where the model fits the request is unchanged.
 - A failed Phase 2 call could break `batch/state/local-state.tsv`. The error
   column quotes the model's reply, and a reply with newlines split its row, so
   every later `snipe run` stopped on "want 10 columns, got 9" until the file
