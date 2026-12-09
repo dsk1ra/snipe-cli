@@ -9,6 +9,14 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 - `location.max_office_days` in profile.yml caps the score of a posting that
   asks for more office days a week than that in a hybrid-only place from
   `search_locations`. Unset it is 4, so only a five-day week caps, as before.
+- `cv.pinned_bullets` in profile.yml: bullets that ship on every tailored CV
+  and print first in their entry, matched as a substring of the bullet's text.
+  The ranker scores by shared vocabulary, so the strongest UBWIS line (99.97%
+  uptime, 80 to 200 members, £85K+ ARR) was missing from 2 of 5 recent CVs. An
+  unmatched pin warns once per run.
+- `cv.max_bullets` in profile.yml caps an entry's bullets by a substring of its
+  title. A capped entry gives up the top-role floor to the next role. A teaching
+  post had taken 2 of 6 experience bullets on a backend CV.
 - `snipe registry` builds `data/registry.tsv`, the scanner's company list from
   public data instead of portals.yml: every employer the gender pay gap service
   lists (all UK employers with 250+ staff, 11,231 in October 2026), and for each
@@ -47,12 +55,6 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   first and quoted. Enter adds the spelling to `config/skills.yml` and `n`
   rejects it for good. Nothing applies itself, and an item with a spaced ` / `
   is refused until it is split in cv.md.
-- The tailored page prints a Languages row when the posting names a language
-  cv.md lists, as a whole word. cv.md keeps its human languages outside
-  Skills, so no page said English, and a posting whose must-have is English
-  fluency got no evidence for it. Over 38 tailored pages, 24 gain the row and
-  nothing else on them changes. Of their 19 English must-haves the ATS judge
-  calls 15 met, where it called 6 met.
 - `gate labels <home>` scores the Phase 1 and Phase 2 scores against the hand
   ratings in `batch/labels`, and `gate goldset grade` scores the CV line stage
   2 cites against the evidence gold sheet. `SNIPE_GATE_COLD=1` unloads the
@@ -66,6 +68,34 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Numbers in bullets print in regular weight. `latex.Bold` bolded every
+  metric it matched (99.97%, 8 minutes, 250M+), and the page read as a wall of
+  bold; it is gone, and bullet text is only escaped.
+- Phase 3 fills a page's spare lines. Once the 22-line selection renders on one
+  page, it reruns the allocation at 23 to 27 lines and keeps the largest that
+  still fits, without rescoring. Measured on 16 offers against the build before:
+  one page 16/16 in both, 50.3 to 53.8 lines, exp_starved 1.31 to 1.25, ATS
+  must-have pass 0.857 in both and unchanged on every offer, 36-38 s per offer
+  in both. `SNIPE_NO_REFILL=1` turns it off.
+- The skills block on a tailored page prints only what that page proves. An
+  item stays when one of its spellings appears as a whole word in the
+  experience and project text the page prints, after the density ladder's
+  cuts, and it prints reduced to those spellings: "OAuth 2.0 / OIDC" prints
+  "OAuth 2.0". An item the page proves and the posting names joins its cv.md
+  row even when the pick missed it. The block keeps at most 4 rows, Languages
+  first, and drops the rows naming the fewest posting terms. On the 5 newest
+  CVs, 44 of 116 printed keywords appeared nowhere else on their page; after the
+  change 0 of 66 do.
+- A mid-level posting now scores below the CV threshold. A title with II, III,
+  IV, Mid-Level, Intermediate or IC3 and up, or 3+ years required, caps cv
+  match at 3 and north star at 4, as Senior does. DRW's Developer Experience
+  Engineer (3-5 years) had scored 4.8 and Spotify's Backend Engineer II 4.7.
+  Replayed over 507 reports, 27 fall below 4.0, including 8 of the 53 rejected
+  applications and 1 of the 15 applied.
+- The title under the name drops the posting's level, so "Backend Engineer II"
+  prints "Backend Engineer". II, III, IV, Senior, Sr, Principal, Mid-Level,
+  Intermediate and a level-only parenthesis such as "(IC3)" go. Lead and Staff
+  go only before another word, so "Team Lead" stays. Junior and Graduate stay.
 - The binary builds to `./snipe` at the repo root, which the docs now say: it
   finds prompts/ and templates/ beside itself, so `./bin/snipe` only worked from
   the repo root. CI also runs on pushes to `develop`, not only on pull requests
@@ -142,6 +172,12 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Fixed
 
+- A project whose meta line has no badge (`Java 21, Kafka | 2025`) printed
+  without its tech list and period: the parser wanted a bold badge first.
+  cv.md dropped two badges on 2026-12-03.
+- The tailored page printed "£85K" as "GBP 85K": the ATS sanitiser rewrote the
+  sign before LaTeX escaping. It now prints \pounds, which pdftotext reads back
+  as £.
 - A posting that returned 404 or 403 kept its `p1.fetch` checkpoint marked in
   flight, so `snipe status` and the TUI header counted it as paused for good.
   Phase 1 now drops the checkpoint once it records the offer as unavailable.
@@ -204,6 +240,8 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Removed
 
+- The human languages row in the tailored CV's skills block. cv.md's
+  Languages section is still read for the language cap.
 - The Node oracle and the parity gates. 0.6.0 kept `batch/*.mjs` for `cmd/gate`
   to diff against and `batch/bench-tools/` to re-derive the tuned constants. The
   October rework made Go differ from Node by design (skill aliases, whole-phrase

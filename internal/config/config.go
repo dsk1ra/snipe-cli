@@ -36,6 +36,12 @@ type Config struct {
 	// PinnedProjects ship whatever the posting scores them. A deliberate
 	// override of the relevance ranker, so it belongs in the user layer.
 	PinnedProjects []string
+	// PinnedBullets are kept, and printed first in their entry, whatever the
+	// posting scores them (cv.pinned_bullets, substrings of the bullet text).
+	PinnedBullets []string
+	// MaxBullets caps the bullets of any entry whose title contains the key
+	// (cv.max_bullets).
+	MaxBullets map[string]int
 	// Aliases are config/skills.yml's approved spellings of a cv.md skill item,
 	// keyed by the item lowercased. The tailored CV prints whichever spelling the
 	// posting uses. Nil when the file is absent.
@@ -106,7 +112,9 @@ type profileDoc struct {
 	Candidate             Candidate `yaml:"candidate"`
 	Goals                 Goals     `yaml:"goals"`
 	CV                    struct {
-		PinnedProjects []string `yaml:"pinned_projects"`
+		PinnedProjects []string       `yaml:"pinned_projects"`
+		PinnedBullets  []string       `yaml:"pinned_bullets"`
+		MaxBullets     map[string]int `yaml:"max_bullets"`
 	} `yaml:"cv"`
 }
 
@@ -181,6 +189,8 @@ func Load(l paths.Layout) (*Config, error) {
 		}
 		c.Candidate = doc.Candidate
 		c.PinnedProjects = doc.CV.PinnedProjects
+		c.PinnedBullets = doc.CV.PinnedBullets
+		c.MaxBullets = doc.CV.MaxBullets
 	}
 
 	var skills struct {

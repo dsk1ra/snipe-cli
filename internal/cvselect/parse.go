@@ -9,6 +9,7 @@ package cvselect
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -285,6 +286,31 @@ func UnmatchedPins(cv string, pins []string) []string {
 			}
 		}
 		if !found {
+			missed = append(missed, want)
+		}
+	}
+	return missed
+}
+
+// UnmatchedBulletPins reports pins that match no bullet under Experience or
+// Projects, for the same reason UnmatchedPins does: a reworded bullet turns a
+// pin into a silent no-op.
+func UnmatchedBulletPins(cv string, pins []string) []string {
+	var all []string
+	for _, s := range ParseSections(cv) {
+		if s.Name != "Experience" && s.Name != "Projects" {
+			continue
+		}
+		for _, e := range ParseEntries(s.Lines).Entries {
+			for _, b := range e.Bullets {
+				all = append(all, strings.ToLower(b))
+			}
+		}
+	}
+	var missed []string
+	for _, p := range pins {
+		want := strings.ToLower(strings.TrimSpace(p))
+		if want != "" && !slices.ContainsFunc(all, func(b string) bool { return strings.Contains(b, want) }) {
 			missed = append(missed, want)
 		}
 	}

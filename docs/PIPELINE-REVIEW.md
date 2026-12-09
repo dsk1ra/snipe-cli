@@ -579,6 +579,9 @@ on another day" says why.
 
 ### A Languages row when the posting names one (`9fdd6d2`)
 
+Removed on 2026-11-25: human languages no longer print in the skills block.
+The measurements below are from when they did.
+
 cv.md keeps English, Ukrainian and Russian under their own heading, outside
 Skills, so `SelectSkills` never saw them and no tailored page said English.
 It now adds the row when the posting names one of those languages as a whole

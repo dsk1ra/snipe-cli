@@ -2,6 +2,7 @@ package cvselect
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 )
 
@@ -29,7 +30,8 @@ type Options struct {
 	// carry the differentiators.
 	//
 	// 1 restores the pre-floor allocation exactly, which is what makes this
-	// measurable as one change.
+	// measurable as one change. An entry capped at 1 (EntryCaps) is skipped and
+	// the floor goes to the best-scoring entry that can take it.
 	MinTopExpBullets int
 
 	// ProjMaxLines is how much of LineBudget the Projects section may take.
@@ -76,6 +78,28 @@ type Options struct {
 	// belongs in the user layer.
 	PinnedProjects []string
 
+	// PinnedBullets are kept whatever the posting scores them: a bullet whose
+	// text contains one of these (case-insensitive) is paid for out of the
+	// budget before the floor and the open contest, and renders first in its
+	// entry. Line-budget path only.
+	//
+	// The ranker is the right default and the wrong answer for the strongest
+	// line on the CV. "Owned a members' club platform end to end at 99.97%
+	// uptime" scores 0.36-0.43 against most postings (two lines, little
+	// vocabulary overlap), never won a slot on its own, and was missing from 2
+	// of 5 CVs reviewed. A pin does not put its entry on the page: a project cut
+	// by MaxProjects stays cut unless PinnedProjects also names it.
+	PinnedBullets []string
+
+	// EntryCaps bounds the bullets of any entry whose title (the role or the
+	// project name) contains the key, case-insensitively. It composes with
+	// MaxBulletsPerRole / MaxBulletsPerProject as a minimum, and an entry capped
+	// at 1 is never floored (see MinTopExpBullets). Line-budget path only.
+	//
+	// The Teaching Assistant took 2 of 6 experience bullets on one CV for a
+	// backend posting, on a role that is not engineering evidence.
+	EntryCaps map[string]int
+
 	// SpikeWeight is the weight on corpus-relative specificity. 6 is the
 	// measured optimum and the curve is broad (4 → +0.075, 6 → +0.084, 8 →
 	// +0.079), so it is a plateau, not a knife edge. 0 disables it.
@@ -119,18 +143,31 @@ var digitRe = regexp.MustCompile(`\d`)
 // lines over with no ranker involved. It fires on 42% of single-slot project
 // bullets, so it is not a corner case — under a budget the swap only happens
 // when the replacement is no longer than what it displaces.
-func Trim(e *Entry, keep int, budgeted bool) {
+func Trim(e *Entry, keep int, budgeted bool) { trimPinned(e, keep, budgeted, nil) }
+
+// trimPinned is Trim with pinned bullet texts that always survive and lead the
+// entry. They fill the first slots; the rest is the usual top-n, and the digit
+// swap may only displace one of those, never a pin.
+func trimPinned(e *Entry, keep int, budgeted bool, pins []string) {
 	ranked := append([]ScoredBullet{}, e.Scored...)
 	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].Score > ranked[j].Score })
 
 	if keep > len(ranked) {
 		keep = len(ranked)
 	}
-	kept := append([]ScoredBullet{}, ranked[:max(0, keep)]...)
+	var lead, rest []ScoredBullet
+	for _, b := range ranked {
+		if slices.Contains(pins, b.Text) {
+			lead = append(lead, b)
+		} else {
+			rest = append(rest, b)
+		}
+	}
+	kept := append([]ScoredBullet{}, rest[:min(len(rest), max(0, keep-len(lead)))]...)
 
-	if len(kept) > 0 && !anyDigit(kept) {
+	if len(kept) > 0 && !anyDigit(lead) && !anyDigit(kept) {
 		out := kept[len(kept)-1]
-		for _, b := range ranked {
+		for _, b := range rest {
 			if !digitRe.MatchString(b.Text) {
 				continue
 			}
@@ -141,6 +178,7 @@ func Trim(e *Entry, keep int, budgeted bool) {
 			break
 		}
 	}
+	kept = append(lead, kept...)
 	e.Bullets = e.Bullets[:0]
 	for _, b := range kept {
 		e.Bullets = append(e.Bullets, b.Text)
@@ -225,22 +263,45 @@ func Allocate(entries []*Entry, budget, cap int) map[*Entry]int {
 // Every entry keeps its top bullet before any of this, so a budget too small to
 // go round starves nobody entirely — it stops early and the result is over
 // budget rather than an entry rendered as a bare heading.
+//
+// pins are bullet texts to keep per entry (already within the entry's cap).
+// They are paid first, in place of the top bullet, then the floor, then the
+// contest — which never sees a pinned bullet again.
 func AllocateLines(entries []*Entry, budget float64, caps map[*Entry]int,
-	expSet map[*Entry]bool, floorMin int, projMax float64) map[*Entry]int {
+	expSet map[*Entry]bool, floorMin int, projMax float64, pins map[*Entry][]string) map[*Entry]int {
 
 	n := map[*Entry]int{}
 	isProj := func(e *Entry) bool { return expSet == nil || !expSet[e] }
+	// unpinned is the entry's open bullets in score order. n[e]-len(pins[e]) of
+	// them are already taken, except that an unpinned entry's top bullet is
+	// counted in n and sits at index 0, so its next one is at index n[e].
+	unpinned := func(e *Entry) []ScoredBullet {
+		var out []ScoredBullet
+		for _, b := range sortedScored(e) {
+			if !slices.Contains(pins[e], b.Text) {
+				out = append(out, b)
+			}
+		}
+		return out
+	}
+	next := func(e *Entry) int { return n[e] - len(pins[e]) }
 
 	var spent, projSpent float64
 	for _, e := range entries {
-		n[e] = 1
-		if s := sortedScored(e); len(s) > 0 {
-			spent += BulletCost(s[0].Text)
+		n[e] = max(1, len(pins[e]))
+		var first []string
+		if len(pins[e]) > 0 {
+			first = pins[e]
+		} else if s := sortedScored(e); len(s) > 0 {
+			first = []string{s[0].Text}
+		}
+		for _, t := range first {
+			spent += BulletCost(t)
 			if isProj(e) {
 				// The one-bullet-each pass counts toward the section cap but is
 				// never blocked by it — a project on the page has to render a
 				// bullet or it ships as a bare title.
-				projSpent += BulletCost(s[0].Text)
+				projSpent += BulletCost(t)
 			}
 		}
 	}
@@ -254,19 +315,24 @@ func AllocateLines(entries []*Entry, budget float64, caps map[*Entry]int,
 			if !expSet[e] || len(e.Scored) == 0 {
 				continue
 			}
+			// An entry capped at 1 cannot be floored, so the floor goes to the
+			// next experience entry rather than breaking the cap.
+			if c, ok := caps[e]; ok && c <= 1 {
+				continue
+			}
 			top := sortedScored(e)[0].Score
 			if best == nil || top > bestTop {
 				best, bestTop = e, top
 			}
 		}
 		if best != nil {
-			ranked := sortedScored(best)
-			want := min(floorMin, len(ranked))
+			open := unpinned(best)
+			want := min(floorMin, len(open)+len(pins[best]))
 			if c, ok := caps[best]; ok {
 				want = min(want, c)
 			}
 			for n[best] < want {
-				spent += BulletCost(ranked[n[best]].Text)
+				spent += BulletCost(open[next(best)].Text)
 				n[best]++
 			}
 		}
@@ -279,7 +345,8 @@ func AllocateLines(entries []*Entry, budget float64, caps map[*Entry]int,
 	}
 	var rest []cand
 	for _, e := range entries {
-		for _, b := range sortedScored(e)[min(n[e], len(e.Scored)):] {
+		open := unpinned(e)
+		for _, b := range open[min(max(0, next(e)), len(open)):] {
 			rest = append(rest, cand{e, BulletCost(b.Text), b.Score})
 		}
 	}

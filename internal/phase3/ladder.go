@@ -142,6 +142,7 @@ func Fill(p Params, s Step) string {
 	return fill.Render(p.Template, p.CV, c, p.Candidate, fill.Opts{
 		MaxSkills: s.Skills, MaxBullets: s.Bullets, MaxProjBullets: s.ProjBullets,
 		TargetRole: p.TargetRole, CVText: p.CVText + "\n" + strings.Join(p.Approved, "\n"),
+		JDText: p.JDText,
 	})
 }
 

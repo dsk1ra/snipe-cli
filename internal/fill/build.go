@@ -3,8 +3,10 @@ package fill
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/dsk1ra/snipe-cli/internal/cvselect"
 	"github.com/dsk1ra/snipe-cli/internal/latex"
@@ -18,6 +20,7 @@ type Opts struct {
 	MaxProjBullets int // per project
 	TargetRole     string
 	CVText         string // cv.md, for grounding curated skill items
+	JDText         string // the posting, for back-filling skills the page proves
 }
 
 func clamp[T any](xs []T, n int) []T {
@@ -122,6 +125,14 @@ func joinPipe(parts ...string) string {
 // model only supplies (or fails to supply, in which case the CV's own stand)
 // bullets per company.
 func BuildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) string {
+	tex, _ := buildExperience(cvExp, jsonExp, maxBullets)
+	return tex
+}
+
+// buildExperience also returns the bullets it printed, the skills block's
+// evidence: only the bullets that survive maxBullets count.
+func buildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) (string, []string) {
+	var shown []string
 	ordered := append([]Exp{}, cvExp...)
 	// Compared rather than subtracted: two "Present" entries are +Inf on both
 	// sides, and Infinity - Infinity is NaN, which V8 treats as "equal" and so
@@ -144,7 +155,8 @@ func BuildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) string {
 		// role. Bullets are already ordered most-relevant-first.
 		var items []string
 		for _, b := range clamp(bullets, maxBullets) {
-			items = append(items, "        \\resumeItem{"+latex.Bold(b)+"}")
+			shown = append(shown, b)
+			items = append(items, "        \\resumeItem{"+latex.Escape(b)+"}")
 		}
 		// Company/period on the bold line, role/location italic underneath — the
 		// template's own \resumeSubheading shape. The HTML template welded all
@@ -154,7 +166,7 @@ func BuildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) string {
 			latex.Escape(e.Company), latex.Escape(e.Period),
 			latex.Escape(e.Role), latex.Escape(e.Location), itemList(items)))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), shown
 }
 
 // ── Projects ─────────────────────────────────────────────────────────────────
@@ -195,6 +207,14 @@ func shortRepo(url string) string {
 // The model supplies which projects and (optionally) tailored bullets or a
 // description; the tech line, period, badge and repo URL always come from cv.md.
 func BuildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) string {
+	tex, _ := buildProjects(cvProjects, sel, maxProjBullets)
+	return tex
+}
+
+// buildProjects also returns the text it printed (bullets or description, plus
+// each tech line), the skills block's evidence.
+func buildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) (string, []string) {
+	var shown []string
 	type chosen struct {
 		cv          Project
 		description string
@@ -247,9 +267,11 @@ func BuildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) 
 		// perfect. A list costs vertical space, which is what the density ladder is
 		// for; losing the evidence costs the application.
 		var body []string
+		shown = append(shown, c.cv.Tech)
 		if len(c.bullets) > 0 {
 			for _, b := range c.bullets {
-				body = append(body, "        \\resumeItem{"+latex.Bold(b)+"}")
+				shown = append(shown, b)
+				body = append(body, "        \\resumeItem{"+latex.Escape(b)+"}")
 			}
 		} else {
 			text := strings.TrimSpace(c.description)
@@ -258,7 +280,8 @@ func BuildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) 
 				// with no separator.
 				text = dotRunRe.ReplaceAllString(strings.Join(clamp(c.cv.Bullets, 2), ". "), ". ")
 			}
-			body = append(body, "        \\resumeItem{"+latex.Bold(text)+"}")
+			shown = append(shown, text)
+			body = append(body, "        \\resumeItem{"+latex.Escape(text)+"}")
 		}
 		if techLine != "" {
 			body = append(body, "        \\resumeTechLine{"+techLine+"}")
@@ -268,7 +291,7 @@ func BuildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) 
 		out = append(out, fmt.Sprintf("    \\resumeProjectHeading\n      {%s}{%s}%s",
 			head, latex.Escape(c.cv.Period), itemList(body)))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), shown
 }
 
 func latexOrEmpty(s string) string {
@@ -459,6 +482,251 @@ func ResolveSkills(allRows []SkillRow, c Content, maxCount int, cvText string) [
 		}
 	}
 	return clamp(resolved, maxCount)
+}
+
+// maxSkillRows caps the block after filtering: a page with few proven skills
+// reads better with three true rows than six padded ones.
+const maxSkillRows = 4
+
+var parenRe = regexp.MustCompile(`\(([^)]*)\)`)
+
+// skillParts splits an item into its base alternatives (sides of a spaced
+// slash), its parenthesised names, and its parenthesised prose.
+//
+// A name starts with a capital or a digit, or carries one; "working knowledge"
+// does not. Duplicates phase3.expandSkillItem's rule because phase3 imports
+// fill. ponytail: keep the two in step; move to a shared package if a third
+// caller appears.
+func skillParts(item string) (alts, names, prose []string) {
+	base := parenRe.ReplaceAllStringFunc(item, func(m string) string {
+		for _, p := range strings.Split(m[1:len(m)-1], ",") {
+			p = strings.TrimSpace(p)
+			switch {
+			case p == "":
+			case unicode.IsUpper([]rune(p)[0]) || strings.ContainsAny(p, "0123456789"):
+				names = append(names, p)
+			default:
+				prose = append(prose, p)
+			}
+		}
+		return " "
+	})
+	for _, f := range strings.Split(strings.Join(strings.Fields(base), " "), " / ") {
+		if f = strings.TrimSpace(f); f != "" {
+			alts = append(alts, f)
+		}
+	}
+	return
+}
+
+// skillForms are the spellings that count as a page proving an item: each base
+// alternative and each parenthesised name ("AWS (EKS, EC2, S3)" is proven by
+// EKS alone).
+func skillForms(item string) []string {
+	alts, names, _ := skillParts(item)
+	return append(alts, names...)
+}
+
+// skillKey is the dedupe key: lowercase, one trailing s dropped, so "AWS" never
+// prints twice and "code reviews" meets "code review".
+func skillKey(f string) string {
+	f = strings.ToLower(strings.TrimSpace(f))
+	if len(f) >= 4 && strings.HasSuffix(f, "s") && !strings.HasSuffix(f, "ss") {
+		f = f[:len(f)-1]
+	}
+	return f
+}
+
+// reduceItem prints an item as its usable forms only (ok says which). The
+// base keeps its parenthesis when printed with a proven name or caveat:
+// "CI/CD (GitHub Actions)"; with no proven base only the proven names print;
+// "OAuth 2.0 / OIDC" keeps the sides that pass. Printed forms are returned so
+// the caller can mark them seen. The HP and Constructor CVs printed
+// "AWS, AWS (EKS, Lambda, DynamoDB...)" because whole items were kept or added.
+func reduceItem(item string, ok func(string) bool) (string, []string) {
+	alts, names, prose := skillParts(item)
+	var base, keptNames, printed []string
+	for _, a := range alts {
+		if ok(a) {
+			base = append(base, a)
+		}
+	}
+	for _, n := range names {
+		if ok(n) {
+			keptNames = append(keptNames, n)
+		}
+	}
+	printed = append(append(printed, base...), keptNames...)
+	if len(base) == 0 {
+		return strings.Join(keptNames, ", "), printed
+	}
+	out := strings.Join(base, " / ")
+	if in := append(keptNames, prose...); len(in) > 0 {
+		out += " (" + strings.Join(in, ", ") + ")"
+	}
+	return out, printed
+}
+
+// onPage reports whether any form of item is a whole word or phrase of evidence.
+// RE2 has no lookaround, so the boundary is consumed: a non-alphanumeric (or the
+// edge) either side, and no "+" or "#" after, so "C" is not found in "C++" or
+// "C#" and "SQL" not in "PostgreSQL". A trailing "s" is tolerated, because
+// "code reviews" otherwise fails to prove "code review".
+// ponytail: a lowercase "go" in prose still proves Go; fix with a case-sensitive
+// match for short items if it shows up in real CVs.
+func onPage(item, evidence string) bool {
+	for _, f := range skillForms(item) {
+		if onPageForm(f, evidence) {
+			return true
+		}
+	}
+	return false
+}
+
+func onPageForm(f, evidence string) bool {
+	re, err := regexp.Compile(`(?i)(?:^|[^a-z0-9])` + regexp.QuoteMeta(f) + `s?(?:$|[^a-z0-9+#])`)
+	return err == nil && re.MatchString(evidence)
+}
+
+// maxRowItems is phase3.SkillItems: back-fill stops filling a row at this many.
+const maxRowItems = 7
+
+// EvidencedSkills keeps only the items the page itself proves, back-fills from
+// master (cv.md's rows) what the page proves and the posting names, puts
+// Languages first and caps the block at maxSkillRows (or maxRows when smaller
+// and positive).
+//
+// Across 5 CVs 44 of 116 printed keywords appeared nowhere else on the page:
+// Okta stayed after its bullet was dropped, and a "Testing & Ways of Working"
+// row was backed by no bullet at all. Filtering alone then shrank Spotify to 2
+// rows, since the posting-based picks were mostly unproven while the page proved
+// AWS, Terraform, Kafka and Okta, all in the posting; hence the back-fill. With
+// no jd there is nothing to name items by, so no back-fill and the cap cuts by
+// position.
+func EvidencedSkills(picks, master []SkillRow, evidence []string, jd string, maxRows int) []SkillRow {
+	ev := strings.Join(evidence, "\n")
+	var kept []SkillRow
+	seen := map[string]bool{}
+	// ok builds the per-form test: proven on the page, not already printed, and
+	// (for back-fill) named in the posting.
+	ok := func(needJD bool) func(string) bool {
+		return func(f string) bool {
+			return !seen[skillKey(f)] && onPageForm(f, ev) && (!needJD || onPageForm(f, jd))
+		}
+	}
+	// add reduces one item and marks what it printed seen.
+	add := func(it string, needJD bool) string {
+		out, printed := reduceItem(it, ok(needJD))
+		for _, f := range printed {
+			seen[skillKey(f)] = true
+		}
+		return out
+	}
+	for _, r := range picks {
+		var items []string
+		for _, it := range splitItems(r.Items) {
+			if out := add(strings.TrimSpace(it), false); out != "" {
+				items = append(items, out)
+			}
+		}
+		if len(items) > 0 {
+			kept = append(kept, SkillRow{r.Category, strings.Join(items, ", ")})
+		}
+	}
+
+	if strings.TrimSpace(jd) != "" {
+		for _, m := range master {
+			at := slices.IndexFunc(kept, func(r SkillRow) bool { return r.Category == m.Category })
+			var items []string
+			if at >= 0 {
+				items = splitItems(kept[at].Items)
+			}
+			n := len(items)
+			for _, it := range splitItems(m.Items) {
+				if len(items) >= maxRowItems {
+					break
+				}
+				if out := add(strings.TrimSpace(it), true); out != "" {
+					items = append(items, out)
+				}
+			}
+			if len(items) == n {
+				continue
+			}
+			if at < 0 {
+				kept = append(kept, SkillRow{Category: m.Category})
+				at = len(kept) - 1
+			}
+			kept[at].Items = strings.Join(trimAll(items), ", ")
+		}
+	}
+
+	limit := maxSkillRows
+	if maxRows > 0 && maxRows < limit {
+		limit = maxRows
+	}
+	if len(kept) > limit && strings.TrimSpace(jd) != "" {
+		kept = dropWeakest(kept, jd, limit)
+	}
+	// Languages first, the rest in order.
+	slices.SortStableFunc(kept, func(a, b SkillRow) int {
+		return b2i(langCatRe.MatchString(b.Category)) - b2i(langCatRe.MatchString(a.Category))
+	})
+	return clamp(kept, limit)
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func trimAll(xs []string) []string {
+	for i := range xs {
+		xs[i] = strings.TrimSpace(xs[i])
+	}
+	return xs
+}
+
+// dropWeakest cuts rows down to limit by what the posting wants rather than by
+// position: the fewest posting-named items go first, then the fewest items, and
+// the later row on a tie. The HP CV lost a Security row that held its OAuth
+// match because it was fifth. Languages is never cut.
+func dropWeakest(rows []SkillRow, jd string, limit int) []SkillRow {
+	type scored struct {
+		pos, named, n int
+		lang          bool
+	}
+	sc := make([]scored, len(rows))
+	for i, r := range rows {
+		sc[i] = scored{pos: i, lang: langCatRe.MatchString(r.Category)}
+		for _, it := range splitItems(r.Items) {
+			sc[i].n++
+			if onPage(strings.TrimSpace(it), jd) {
+				sc[i].named++
+			}
+		}
+	}
+	slices.SortStableFunc(sc, func(a, b scored) int {
+		if a.lang != b.lang {
+			return b2i(b.lang) - b2i(a.lang)
+		}
+		if a.named != b.named {
+			return b.named - a.named
+		}
+		if a.n != b.n {
+			return b.n - a.n
+		}
+		return a.pos - b.pos
+	})
+	sc = sc[:limit]
+	slices.SortFunc(sc, func(a, b scored) int { return a.pos - b.pos })
+	out := make([]SkillRow, 0, limit)
+	for _, s := range sc {
+		out = append(out, rows[s.pos])
+	}
+	return out
 }
 
 func BuildSkills(rows []SkillRow) string {

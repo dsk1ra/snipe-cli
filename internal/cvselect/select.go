@@ -86,22 +86,27 @@ func Select(cv string, score Scorer, opt Options) Selected {
 	if opt.LineBudget > 0 {
 		caps := map[*Entry]int{}
 		expSet := map[*Entry]bool{}
+		pins := map[*Entry][]string{}
 		var all []*Entry
+		add := func(e *Entry, base int) {
+			caps[e] = entryCap(e, base, opt.EntryCaps)
+			// Pins beyond the cap lose to it, lowest-ranked first.
+			pins[e] = pinnedBullets(e, opt.PinnedBullets, caps[e])
+			all = append(all, e)
+		}
 		if expParsed != nil {
 			for _, e := range expParsed.Entries {
-				caps[e] = opt.MaxBulletsPerRole
 				expSet[e] = true
-				all = append(all, e)
+				add(e, opt.MaxBulletsPerRole)
 			}
 		}
 		if projParsed != nil {
 			for _, e := range projParsed.Entries {
-				caps[e] = opt.MaxBulletsPerProject
-				all = append(all, e)
+				add(e, opt.MaxBulletsPerProject)
 			}
 		}
-		for e, k := range AllocateLines(all, opt.LineBudget, caps, expSet, opt.MinTopExpBullets, opt.ProjMaxLines) {
-			Trim(e, k, true)
+		for e, k := range AllocateLines(all, opt.LineBudget, caps, expSet, opt.MinTopExpBullets, opt.ProjMaxLines, pins) {
+			trimPinned(e, k, true, pins[e])
 		}
 	} else {
 		if expParsed != nil {
@@ -179,4 +184,32 @@ func entryTitle(e *Entry) string {
 	t := entryRe.ReplaceAllString(e.Head[0], "")
 	t = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(t), "**"), "**")
 	return strings.TrimSpace(t)
+}
+
+// entryCap is base lowered by the EntryCaps keys the entry's title contains.
+func entryCap(e *Entry, base int, caps map[string]int) int {
+	t := strings.ToLower(entryTitle(e))
+	for k, c := range caps {
+		if k = strings.ToLower(strings.TrimSpace(k)); k != "" && strings.Contains(t, k) {
+			base = min(base, c)
+		}
+	}
+	return max(base, 1)
+}
+
+// pinnedBullets is the entry's bullets matching a pin, best first, at most limit.
+func pinnedBullets(e *Entry, pins []string, limit int) []string {
+	var out []string
+	for _, b := range sortedScored(e) {
+		l := strings.ToLower(b.Text)
+		for _, p := range pins {
+			if p = strings.ToLower(strings.TrimSpace(p)); p != "" && strings.Contains(l, p) {
+				if len(out) < limit {
+					out = append(out, b.Text)
+				}
+				break
+			}
+		}
+	}
+	return out
 }

@@ -118,7 +118,10 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 		return err
 	}
 
-	content := t.Build(score, string(jd))
+	content, err := t.BuildFit(ctx, score, string(jd), ev.Role, string(tpl))
+	if err != nil {
+		return err
+	}
 
 	// A nil truth is verbatim, either by choice or because adapt fell back.
 	var truth *adapt.TruthFile
@@ -170,6 +173,33 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 	})
 }
 
+// Seniority markers a posting puts in its title. The CV is for a graduate, so
+// "Backend Engineer II" should read "Backend Engineer". Junior and Graduate are
+// honest about the level and stay.
+var (
+	levelParenRe = regexp.MustCompile(`(?i)\s*\((?:\s*(?:II|III|IV|Senior|Sr\.?|Lead|Staff|Principal|Mid[- ]Level|Intermediate|IC\d+))+\s*\)`)
+	levelWordRe  = regexp.MustCompile(`(?i)\b(?:II|III|IV|Senior|Sr|Principal|Mid[- ]Level|Intermediate)\b\.?`)
+	// Lead and Staff only as a prefix: "Lead Engineer" is a level, "Team Lead" a role.
+	levelPrefixRe = regexp.MustCompile(`(?i)\b(?:Lead|Staff)\s+`)
+	danglingRe    = regexp.MustCompile(`^[\s\-–—,]+|[\s\-–—,]+$`)
+	multiSpaceRe  = regexp.MustCompile(`\s{2,}`)
+)
+
+// levelFreeTitle strips seniority markers from a posting title. It returns the
+// input unchanged when nothing would be left, so a bare "Lead" stays a title.
+func levelFreeTitle(title string) string {
+	s := levelParenRe.ReplaceAllString(title, "")
+	s = levelWordRe.ReplaceAllString(s, "")
+	s = levelPrefixRe.ReplaceAllString(s, "")
+	s = strings.ReplaceAll(s, "()", "")
+	s = multiSpaceRe.ReplaceAllString(s, " ")
+	s = strings.TrimSpace(danglingRe.ReplaceAllString(s, ""))
+	if s == "" {
+		return title
+	}
+	return s
+}
+
 // compile fills the template from content and walks the density ladder, leaving
 // <Name>-CV.pdf and <Name>-CV.tex in dir, named from profile.yml's full_name. extra are spellings accepted by hand, on
 // top of the aliases in config/skills.yml.
@@ -179,20 +209,26 @@ func (t *Tailor) compile(ctx context.Context, dir string, content fill.Content, 
 	if name == "" {
 		name = "Candidate"
 	}
-	var approved []string
-	for _, forms := range t.Cfg.Aliases {
-		approved = append(approved, forms...)
-	}
 	pdfPath := filepath.Join(dir, name+"-CV.pdf")
-	fit, err := Run(ctx, Params{
-		Template: tpl, CV: fill.ParseCV(t.Cfg.CVRaw), Content: content,
-		Candidate: t.Cfg.Candidate, CVText: t.Cfg.CVRaw, JDText: jd,
-		TargetRole: role, OutPath: pdfPath, Approved: append(approved, extra...),
-	})
+	fit, err := Run(ctx, t.params(content, jd, role, tpl, pdfPath, extra))
 	if err != nil {
 		return Fit{}, "", err
 	}
 	return fit, pdfPath, state.WriteAtomic(filepath.Join(dir, name+"-CV.tex"), []byte(fit.Tex))
+}
+
+// params is what the ladder renders from, shared by the final compile and the
+// refill's trial renders so both see the same page.
+func (t *Tailor) params(content fill.Content, jd, role, tpl, out string, extra []string) Params {
+	var approved []string
+	for _, forms := range t.Cfg.Aliases {
+		approved = append(approved, forms...)
+	}
+	return Params{
+		Template: tpl, CV: fill.ParseCV(t.Cfg.CVRaw), Content: content,
+		Candidate: t.Cfg.Candidate, CVText: t.Cfg.CVRaw, JDText: jd,
+		TargetRole: levelFreeTitle(role), OutPath: out, Approved: append(approved, extra...),
+	}
 }
 
 type selectInput struct {
@@ -205,14 +241,27 @@ type selectInput struct {
 // from. Separated from Run so a gate can drive selection and the writer
 // without a LaTeX installation or a state file.
 func (t *Tailor) Build(score map[string]float64, jd string) fill.Content {
+	return t.buildAt(score, jd, 0)
+}
+
+// buildAt is Build at a given line budget; 0 keeps the default.
+func (t *Tailor) buildAt(score map[string]float64, jd string, budget float64) fill.Content {
 	// Here and not in config.Load: this checks the CV actually selected from.
 	t.pinsOnce.Do(func() {
 		for _, p := range cvselect.UnmatchedPins(t.Cfg.CVRaw, t.Cfg.PinnedProjects) {
 			fmt.Printf("warning: pinned project %q matches no project title in cv.md, ignored (config/profile.yml cv.pinned_projects)\n", p)
 		}
+		for _, p := range cvselect.UnmatchedBulletPins(t.Cfg.CVRaw, t.Cfg.PinnedBullets) {
+			fmt.Printf("warning: pinned bullet %q matches no bullet in cv.md, ignored (config/profile.yml cv.pinned_bullets)\n", p)
+		}
 	})
 	opt := cvselect.DefaultOptions()
 	opt.PinnedProjects = t.Cfg.PinnedProjects
+	opt.PinnedBullets = t.Cfg.PinnedBullets
+	opt.EntryCaps = t.Cfg.MaxBullets
+	if budget > 0 {
+		opt.LineBudget = budget
+	}
 	// 3 projects, not the library default's 4. Four spent ~38px each on a title,
 	// a badge and a tech line to deliver one bullet apiece: 43% of the largest
 	// section on the page was chrome. Dropping one and spending its chrome on

@@ -353,7 +353,7 @@ var atsReplacer = strings.NewReplacer(
 	// compile error, and the rest are invisible in a diff.
 	"\u200b", "", "\u200c", "", "\u200d", "", "\u2060", "", "\ufeff", "",
 	"\u00a0", " ", // non-breaking space
-	"€", "EUR ", "£", "GBP ",
+	"€", "EUR ",
 )
 
 var (

@@ -32,10 +32,6 @@ type Cert struct{ Name, Org, Year string }
 
 type SkillRow struct{ Category, Items string }
 
-// HumanLanguages is the category parseSkills gives cv.md's Languages section,
-// so it cannot be mistaken for the programming languages row.
-const HumanLanguages = "Human Languages"
-
 // CV is cv.md, parsed.
 type CV struct {
 	Exp      []Exp
@@ -63,21 +59,14 @@ func body(secs []cvselect.Section, name string) []string {
 func ParseCV(md string) CV {
 	secs := cvselect.ParseSections(md)
 
-	// Human languages live under their own heading but belong to the skills
-	// block, so the marker line is re-inserted for parseSkills to switch on. The
-	// Node implementation gets this for free by leaving Languages out of its
-	// known-sections list, so the heading falls through as Skills content.
-	skillLines := body(secs, "Skills")
-	if lang := body(secs, "Languages"); len(lang) > 0 {
-		skillLines = append(append(append([]string{}, skillLines...), "**Languages**"), lang...)
-	}
-
+	// cv.md's Languages section (human languages) stays off the page; only the
+	// language cap reads it.
 	return CV{
 		Exp:      parseExp(body(secs, "Experience")),
 		Projects: parseProjects(body(secs, "Projects")),
 		Edu:      parseEdu(body(secs, "Education")),
 		Certs:    parseCerts(body(secs, "Certifications")),
-		Skills:   parseSkills(skillLines),
+		Skills:   parseSkills(body(secs, "Skills")),
 	}
 }
 
@@ -95,13 +84,15 @@ var (
 	hashHead      = regexp.MustCompile(`^###\s+(.+)$`)
 	pipeHead      = regexp.MustCompile(`^\*\*[^*]+\*\*\s*\|`)
 	projMetaRe    = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*\|\s*(.+?)\s*\|\s*(.+)$`)
-	urlLineRe     = regexp.MustCompile(`^(https?://|github\.com/)`)
-	degreeRe      = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*\|\s*(.+)$`)
-	kvLineRe      = regexp.MustCompile(`^\*\*[^*]+:\*\*|^\*\*[^*]+\*\*:`)
-	skillRowRe    = regexp.MustCompile(`^\*\*([^*]+)\*\*:\s*(.+)$`)
-	skillRowAltRe = regexp.MustCompile(`^\*\*([^*]+:\*\*)\s*(.*)$`)
-	langHeadRe    = regexp.MustCompile(`^(\*\*Languages\*\*|##\s+Languages)$`)
-	starsRe       = regexp.MustCompile(`\*\*`)
+	// A meta line with no badge: "Java 21, Kafka | 2025". The period must look
+	// like one, so a stray pipe in prose is not read as a tech list.
+	projMetaBareRe = regexp.MustCompile(`^([^*\-][^|]*?)\s*\|\s*(\d{4}(?:\s*[-–]\s*(?:\d{4}|Present))?)$`)
+	urlLineRe      = regexp.MustCompile(`^(https?://|github\.com/)`)
+	degreeRe       = regexp.MustCompile(`^\*\*([^*]+)\*\*\s*\|\s*(.+)$`)
+	kvLineRe       = regexp.MustCompile(`^\*\*[^*]+:\*\*|^\*\*[^*]+\*\*:`)
+	skillRowRe     = regexp.MustCompile(`^\*\*([^*]+)\*\*:\s*(.+)$`)
+	skillRowAltRe  = regexp.MustCompile(`^\*\*([^*]+:\*\*)\s*(.*)$`)
+	starsRe        = regexp.MustCompile(`\*\*`)
 )
 
 // head matches an entry title: "**Title**" alone, or "### Title".
@@ -164,6 +155,11 @@ func parseProjects(lines []string) []Project {
 				cur.Tech = strings.TrimSpace(m[2])
 				cur.Period = strings.TrimSpace(m[3])
 			}
+			continue
+		}
+		if m := projMetaBareRe.FindStringSubmatch(s); m != nil && cur != nil {
+			cur.Tech = strings.TrimSpace(m[1])
+			cur.Period = strings.TrimSpace(m[2])
 			continue
 		}
 		if urlLineRe.MatchString(s) {
@@ -252,20 +248,10 @@ func parseCerts(lines []string) []Cert {
 
 func parseSkills(lines []string) []SkillRow {
 	var rows []SkillRow
-	var humanLangs []string
-	humanLangMode := false
 
 	for _, raw := range lines {
 		s := strings.TrimSpace(raw)
 		if s == "" {
-			continue
-		}
-		if langHeadRe.MatchString(s) {
-			humanLangMode = true
-			continue
-		}
-		if humanLangMode && strings.HasPrefix(s, "- ") {
-			humanLangs = append(humanLangs, s[2:])
 			continue
 		}
 		if strings.HasPrefix(s, "![](data:image") {
@@ -279,9 +265,6 @@ func parseSkills(lines []string) []SkillRow {
 			cat := strings.TrimSuffix(starsRe.ReplaceAllString(m[1], ""), ":")
 			rows = append(rows, SkillRow{strings.TrimSpace(cat), strings.TrimSpace(m[2])})
 		}
-	}
-	if len(humanLangs) > 0 {
-		rows = append(rows, SkillRow{HumanLanguages, strings.Join(humanLangs, ", ")})
 	}
 	return rows
 }

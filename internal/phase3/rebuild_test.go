@@ -54,7 +54,7 @@ func TestRebuildPrintsOnlyWhatWasAccepted(t *testing.T) {
 	os.MkdirAll(l.Evals(), 0o755)
 	os.WriteFile(filepath.Join(l.Evals(), "7.json"), []byte(`{"status":"evaled","company":"Acme","role":"Engineer"}`), 0o644)
 	os.WriteFile(filepath.Join(dir, "job-description.txt"), []byte("RESTful APIs on Postgres"), 0o644)
-	content := fill.Content{Experience: []fill.ContentExp{{Company: "Acme Ltd", Bullets: []string{"Built REST services handling 40k req/s on Postgres"}}}}
+	content := fill.Content{Experience: []fill.ContentExp{{Company: "Acme Ltd", Bullets: []string{"Built REST services handling 40k req/s on Postgres and Redis"}}}}
 	content.Skills = []byte(`[{"category":"Data","items":"PostgreSQL, Redis"}]`)
 	body, _ := json.Marshal(content)
 	os.WriteFile(filepath.Join(dir, "cv-content.json"), body, 0o644)
@@ -67,8 +67,8 @@ func TestRebuildPrintsOnlyWhatWasAccepted(t *testing.T) {
 	tailor := &Tailor{L: l, Cfg: &config.Config{CVRaw: rebuildCV}, Store: st, Cache: state.NewCache()}
 
 	items := []suggest.Item{
-		{ID: "B1", Kind: suggest.Bullet, Old: "Built REST services handling 40k req/s on Postgres",
-			New: "Built RESTful API services handling 40k req/s on Postgres", State: suggest.Accepted},
+		{ID: "B1", Kind: suggest.Bullet, Old: "Built REST services handling 40k req/s on Postgres and Redis",
+			New: "Built RESTful API services handling 40k req/s on Postgres and Redis", State: suggest.Accepted},
 		{ID: "K1", Kind: suggest.Skill, Old: "PostgreSQL", New: "Postgres", State: suggest.Accepted},
 	}
 	suggest.Save(dir, items)
