@@ -9,59 +9,74 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dsk1ra/snipe-cli/internal/adapt"
 	"github.com/dsk1ra/snipe-cli/internal/atsjudge"
+	"github.com/dsk1ra/snipe-cli/internal/cvselect"
 	"github.com/dsk1ra/snipe-cli/internal/ollama"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/phase2"
 )
 
-// gate ats is the judge half of §8.1: the ATS simulator run on the rendered
-// pages `gate tailor` left in e3-verbatim.json and e3-adapt.json, both arms,
-// every offer present in both. The judge model is never the writer's family
-// (atsjudge refuses it), so a gain here is not the writer grading itself.
+// gate ats is the judge half of gate tailor: the ATS simulator run on the
+// rendered pages two `gate tailor` runs left in batch/cache, every offer present
+// in both. atsjudge refuses the pipeline's own models as the judge unless
+// --allow-same-family is passed.
 
-const atsUsage = "usage: gate ats <home> [--model gemma3:4b-it-q8_0] [--allow-same-family] [--control]"
+const atsUsage = "usage: gate ats <home> --vs NAME [--base verbatim] [--model gemma3:4b-it-q8_0] [--allow-same-family] [--control] [--explain] [--ceiling]\n" +
+	"  compares the pages in batch/cache/e3-<base>.json with those in e3-<vs>.json; gate tailor --out NAME writes them"
 
 // blankCeiling is how far a blank CV may score before the judge is useless:
 // the floor, with the name and contact line only, should be near 0.
 const blankCeiling = 0.2
 
-// atsItem is one offer: its qualifications and the page each arm rendered.
+// atsItem is one offer: its qualifications and the page each run rendered.
 type atsItem struct {
-	ID              string
-	Quals           []atsjudge.Qual
-	Verbatim, Adapt string
+	ID       string
+	Quals    []atsjudge.Qual
+	Base, Vs string
 }
 
-// atsRow is an item scored on both arms.
+// atsRow is an item scored on both runs.
 type atsRow struct {
-	ID   string
-	V, A atsjudge.Result
-	Page string // the verbatim page, for --explain
+	ID       string
+	Base, Vs atsjudge.Result
+	Page     string // the base page, for --explain
+}
+
+// rowsFromReport reads stage 2's rows back from a finished report. The report
+// keeps the grade per requirement but clips the evidence to 160 characters.
+func rowsFromReport(report string) []phase2.Row {
+	var out []phase2.Row
+	for _, r := range cvselect.ExtractBlockB(report) {
+		out = append(out, phase2.Row{
+			Requirement: r.Requirement, MustHave: r.MustHave,
+			Evidence: r.Evidence, Strength: r.Strength,
+		})
+	}
+	return out
 }
 
 // qualsOf reads the qualifications off a report, with the parser the pipeline
 // uses for the same table.
 func qualsOf(report string) []atsjudge.Qual {
-	return atsjudge.QualsFromRows(adapt.RowsFromReport(report))
+	return atsjudge.QualsFromRows(rowsFromReport(report))
 }
 
-// atsItems pairs the two arms' cached pages by offer. An offer that failed in
-// either arm, or has no page, is left out: there is nothing to compare.
-func atsItems(l paths.Layout, report func(id string) (string, error), w io.Writer) []atsItem {
-	v, a := loadE3(e3Path(l, "verbatim")), loadE3(e3Path(l, "adapt"))
+// atsItems pairs two runs' cached pages by offer. An offer that failed in
+// either run, or has no page, is left out: there is nothing to compare.
+func atsItems(l paths.Layout, base, vs string, report func(id string) (string, error), w io.Writer) []atsItem {
+	b, v := loadE3(e3Path(l, base)), loadE3(e3Path(l, vs))
 	var out []atsItem
-	for _, rv := range v.Offers {
-		ra, ok := a.get(rv.Offer)
-		if !ok || rv.Err != "" || ra.Err != "" || rv.Page == "" || ra.Page == "" {
+	for _, rb := range b.Offers {
+		rv, ok := v.get(rb.Offer)
+		if !ok || rb.Err != "" || rv.Err != "" || rb.Page == "" || rv.Page == "" {
 			continue
 		}
-		rep, err := report(rv.Offer)
+		rep, err := report(rb.Offer)
 		if err != nil {
-			fmt.Fprintf(w, "  %s: %v\n", rv.Offer, err)
+			fmt.Fprintf(w, "  %s: %v\n", rb.Offer, err)
 			continue
 		}
-		out = append(out, atsItem{ID: rv.Offer, Quals: qualsOf(rep), Verbatim: rv.Page, Adapt: ra.Page})
+		out = append(out, atsItem{ID: rb.Offer, Quals: qualsOf(rep), Base: rb.Page, Vs: rv.Page})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -78,26 +93,26 @@ func reportOf(l paths.Layout) func(id string) (string, error) {
 }
 
 // pairStats is the paired comparison of one metric over the rows where both
-// arms have it: the two means, their difference, and how many offers went up,
+// runs have it: the two means, their difference, and how many offers went up,
 // down or stayed. Equal means within 1e-9, which no 8-qualification ratio
 // reaches by accident.
 type pairStats struct {
 	N                         int
-	MeanV, MeanA, Diff        float64
+	MeanBase, MeanVs, Diff    float64
 	Improved, Regressed, Tied int
 }
 
 func paired(rows []atsRow, get func(atsjudge.Result) (float64, bool)) pairStats {
 	var p pairStats
 	for _, r := range rows {
-		x, okV := get(r.V)
-		y, okA := get(r.A)
-		if !okV || !okA {
+		x, okB := get(r.Base)
+		y, okV := get(r.Vs)
+		if !okB || !okV {
 			continue
 		}
 		p.N++
-		p.MeanV += x
-		p.MeanA += y
+		p.MeanBase += x
+		p.MeanVs += y
 		switch d := y - x; {
 		case d > 1e-9:
 			p.Improved++
@@ -108,9 +123,9 @@ func paired(rows []atsRow, get func(atsjudge.Result) (float64, bool)) pairStats 
 		}
 	}
 	if p.N > 0 {
-		p.MeanV /= float64(p.N)
-		p.MeanA /= float64(p.N)
-		p.Diff = p.MeanA - p.MeanV
+		p.MeanBase /= float64(p.N)
+		p.MeanVs /= float64(p.N)
+		p.Diff = p.MeanVs - p.MeanBase
 	}
 	return p
 }
@@ -126,26 +141,27 @@ func ratioCell(v float64, ok bool) string {
 }
 
 // atsReport prints the per-offer table, then the means and the paired counts.
-func atsReport(w io.Writer, model string, rows []atsRow) {
-	fmt.Fprintf(w, "gate ats — judge %s, %d offer(s) on both arms\n\n", model, len(rows))
-	fmt.Fprintf(w, "%-6s %9s %9s %9s %6s %7s %5s %7s\n", "offer", "mhe verb", "mhe adapt", "Δ", "grade", "grade", "pf", "pf")
-	fmt.Fprintf(w, "%-6s %9s %9s %9s %6s %7s %5s %7s\n", "", "", "", "", "verb", "adapt", "verb", "adapt")
+// base and vs name the two runs.
+func atsReport(w io.Writer, model, base, vs string, rows []atsRow) {
+	fmt.Fprintf(w, "gate ats — judge %s, %d offer(s) in both %s and %s\n\n", model, len(rows), base, vs)
+	fmt.Fprintf(w, "%-6s %9s %9s %9s %6s %6s %5s %5s\n", "offer", "mhe base", "mhe vs", "Δ", "grade", "grade", "pf", "pf")
+	fmt.Fprintf(w, "%-6s %9s %9s %9s %6s %6s %5s %5s\n", "", "", "", "", "base", "vs", "base", "vs")
 	pf, er := [2]int{}, [2]int{}
 	grades := [2]map[string]int{{}, {}}
 	for _, r := range rows {
 		d := "-"
-		if r.V.HasMust && r.A.HasMust {
-			d = fmt.Sprintf("%+.2f", r.A.MustEvidence-r.V.MustEvidence)
+		if r.Base.HasMust && r.Vs.HasMust {
+			d = fmt.Sprintf("%+.2f", r.Vs.MustEvidence-r.Base.MustEvidence)
 		}
-		fmt.Fprintf(w, "%-6s %9s %9s %9s %6s %7s %5d %7d\n", r.ID,
-			ratioCell(r.V.MustEvidence, r.V.HasMust), ratioCell(r.A.MustEvidence, r.A.HasMust), d,
-			r.V.Grade, r.A.Grade, r.V.PointerFailed, r.A.PointerFailed)
-		pf[0] += r.V.PointerFailed
-		pf[1] += r.A.PointerFailed
-		er[0] += r.V.Errored
-		er[1] += r.A.Errored
-		grades[0][r.V.Grade]++
-		grades[1][r.A.Grade]++
+		fmt.Fprintf(w, "%-6s %9s %9s %9s %6s %6s %5d %5d\n", r.ID,
+			ratioCell(r.Base.MustEvidence, r.Base.HasMust), ratioCell(r.Vs.MustEvidence, r.Vs.HasMust), d,
+			r.Base.Grade, r.Vs.Grade, r.Base.PointerFailed, r.Vs.PointerFailed)
+		pf[0] += r.Base.PointerFailed
+		pf[1] += r.Vs.PointerFailed
+		er[0] += r.Base.Errored
+		er[1] += r.Vs.Errored
+		grades[0][r.Base.Grade]++
+		grades[1][r.Vs.Grade]++
 	}
 	for _, m := range []struct {
 		name string
@@ -153,15 +169,15 @@ func atsReport(w io.Writer, model string, rows []atsRow) {
 	}{{"must_have_evidence", mustOf}, {"preferred_evidence", prefOf}} {
 		p := paired(rows, m.get)
 		if p.N == 0 {
-			fmt.Fprintf(w, "\n%-20s no offer has it on both arms\n", m.name)
+			fmt.Fprintf(w, "\n%-20s no offer has it in both runs\n", m.name)
 			continue
 		}
-		fmt.Fprintf(w, "\n%-20s verbatim %.3f  adapt %.3f  paired Δ %+.3f over %d offer(s): %d improved, %d regressed, %d tied\n",
-			m.name, p.MeanV, p.MeanA, p.Diff, p.N, p.Improved, p.Regressed, p.Tied)
+		fmt.Fprintf(w, "\n%-20s %s %.3f  %s %.3f  paired Δ %+.3f over %d offer(s): %d improved, %d regressed, %d tied\n",
+			m.name, base, p.MeanBase, vs, p.MeanVs, p.Diff, p.N, p.Improved, p.Regressed, p.Tied)
 	}
-	fmt.Fprintf(w, "grades               verbatim %s  adapt %s\n", gradeLine(grades[0]), gradeLine(grades[1]))
-	fmt.Fprintf(w, "pointer_failed       verbatim %d  adapt %d (met or partly answers whose quote is not in the CV, counted unmet)\n", pf[0], pf[1])
-	fmt.Fprintf(w, "no usable reply      verbatim %d  adapt %d (counted unmet)\n", er[0], er[1])
+	fmt.Fprintf(w, "grades               %s %s  %s %s\n", base, gradeLine(grades[0]), vs, gradeLine(grades[1]))
+	fmt.Fprintf(w, "pointer_failed       %s %d  %s %d (met or partly answers whose quote is not in the CV, counted unmet)\n", base, pf[0], vs, pf[1])
+	fmt.Fprintf(w, "no usable reply      %s %d  %s %d (counted unmet)\n", base, er[0], vs, er[1])
 }
 
 func gradeLine(m map[string]int) string {
@@ -178,7 +194,7 @@ func gradeLine(m map[string]int) string {
 func atsControl(ctx context.Context, w io.Writer, j *atsjudge.Judge, items []atsItem) (float64, bool, error) {
 	var xs []float64
 	for _, it := range items {
-		r, err := j.Score(ctx, it.Quals, atsjudge.Blank(it.Verbatim))
+		r, err := j.Score(ctx, it.Quals, atsjudge.Blank(it.Base))
 		if err != nil {
 			return 0, false, fmt.Errorf("control %s: %w", it.ID, err)
 		}
@@ -201,10 +217,15 @@ func atsControl(ctx context.Context, w io.Writer, j *atsjudge.Judge, items []ats
 func gateATS(args []string) int {
 	opt := atsjudge.Options{}
 	control, explain, ceiling := false, false, false
+	base, vs := "verbatim", ""
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		if v, ok := optVal(args, &i, "--model"); ok {
 			opt.Model = v
+		} else if v, ok := optVal(args, &i, "--base"); ok {
+			base = v
+		} else if v, ok := optVal(args, &i, "--vs"); ok {
+			vs = v
 		} else if args[i] == "--allow-same-family" {
 			opt.AllowSameFamily = true
 		} else if args[i] == "--control" {
@@ -217,7 +238,7 @@ func gateATS(args []string) int {
 			pos = append(pos, args[i])
 		}
 	}
-	if len(pos) != 1 {
+	if len(pos) != 1 || !runName(base) || !runName(vs) {
 		fmt.Fprintln(os.Stderr, atsUsage)
 		return 2
 	}
@@ -229,28 +250,28 @@ func gateATS(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	items := atsItems(l, reportOf(l), os.Stderr)
+	items := atsItems(l, base, vs, reportOf(l), os.Stderr)
 	if len(items) == 0 {
-		fmt.Fprintf(os.Stderr, "no offer is in both %s and %s: run gate tailor --arm=verbatim and --arm=adapt on the same sample first\n",
-			e3Path(l, "verbatim"), e3Path(l, "adapt"))
+		fmt.Fprintf(os.Stderr, "no offer is in both %s and %s: run gate tailor with --out %s and --out %s on the same sample first\n",
+			e3Path(l, base), e3Path(l, vs), base, vs)
 		return 2
 	}
 
 	ctx := context.Background()
 	var rows []atsRow
 	for _, it := range items {
-		v, err := j.Score(ctx, it.Quals, it.Verbatim)
+		b, err := j.Score(ctx, it.Quals, it.Base)
 		if err == nil {
-			var a atsjudge.Result
-			if a, err = j.Score(ctx, it.Quals, it.Adapt); err == nil {
-				rows = append(rows, atsRow{ID: it.ID, V: v, A: a, Page: it.Verbatim})
+			var v atsjudge.Result
+			if v, err = j.Score(ctx, it.Quals, it.Vs); err == nil {
+				rows = append(rows, atsRow{ID: it.ID, Base: b, Vs: v, Page: it.Base})
 				continue
 			}
 		}
 		fmt.Fprintf(os.Stderr, "  %s: %v\n", it.ID, err)
 		return 1
 	}
-	atsReport(os.Stdout, j.Model, rows)
+	atsReport(os.Stdout, j.Model, base, vs, rows)
 	if explain {
 		atsExplain(os.Stdout, rows, 0.75)
 	}
@@ -278,18 +299,16 @@ func gateATS(args []string) int {
 
 // withCachedATS fills must_have_evidence from a `gate ats` cache, reading only:
 // it never calls a model. The row in the table stops saying "needs judge" only
-// when the cache covers every offer of the arm being reported, since a mean
-// over some of them would read as the arm's. base is filled best-effort for the
-// paired column. The default judge model is the one read; --model on gate ats
-// writes a different file, which this does not look for.
-func withCachedATS(l paths.Layout, report func(id string) (string, error), rs, base []e3Result) {
+// when the cache covers every offer of the run being reported, since a mean
+// over some of them would read as the run's. The default judge model is the one
+// read; --model on gate ats writes a different file, which this does not look
+// for.
+func withCachedATS(l paths.Layout, report func(id string) (string, error), rs []e3Result) {
 	j, err := atsjudge.New(nil, l.CacheDir(), atsjudge.Options{})
 	if err != nil {
 		return
 	}
-	covered := fillATS(j, report, rs)
-	fillATS(j, report, base)
-	if !covered {
+	if !fillATS(j, report, rs) {
 		return
 	}
 	for i := range suite {
@@ -335,12 +354,12 @@ func atsExplain(w io.Writer, rows []atsRow, below float64) {
 	var onPage, offPage, noEvidence int
 	fmt.Fprintf(w, "\nunmet supported must-haves, offers under %.2f\n", below)
 	for _, r := range rows {
-		if !r.V.HasMust || r.V.MustEvidence >= below {
+		if !r.Base.HasMust || r.Base.MustEvidence >= below {
 			continue
 		}
-		fmt.Fprintf(w, "\noffer %s  must_have_evidence %.2f\n", r.ID, r.V.MustEvidence)
+		fmt.Fprintf(w, "\noffer %s  must_have_evidence %.2f\n", r.ID, r.Base.MustEvidence)
 		pg := page(r.Page)
-		for _, a := range r.V.Answers {
+		for _, a := range r.Base.Answers {
 			if !a.Qual.Must || !a.Qual.Supported || a.Verdict == atsjudge.Met {
 				continue
 			}
@@ -385,7 +404,7 @@ func atsCeiling(ctx context.Context, w io.Writer, j *atsjudge.Judge, items []ats
 			return err
 		}
 		var p, l, n, t int
-		for i, a := range r.V.Answers {
+		for i, a := range r.Base.Answers {
 			if !a.Qual.Must {
 				continue
 			}

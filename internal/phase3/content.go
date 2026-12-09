@@ -3,6 +3,7 @@ package phase3
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -10,10 +11,8 @@ import (
 	"github.com/dsk1ra/snipe-cli/internal/guards"
 )
 
-// VerbatimContent renders the selection as cv.md already words it — the shipped
-// writer, and the whole of it. cv-writers.mjs defaults to `--writer verbatim`
-// and the 7B tailor arm was never ported, so there is no generation call in
-// Phase 3 at all.
+// VerbatimContent renders the selection as cv.md already words it, which is
+// the whole of the writer: Phase 3 makes no generation call.
 //
 // It parses the SELECTED cv rather than re-deriving entries from the full one:
 // fill.ParseCV already yields companies and project names in the exact shapes
@@ -131,6 +130,28 @@ func moduleTokens(s string) []string {
 	for _, w := range writerTokenRe.FindAllString(strings.ToLower(s), -1) {
 		if !writerStopwords[w] {
 			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// ContentBullets is every bullet the content would print, experience first,
+// each once. gate tailor measures the selection with it.
+func ContentBullets(c fill.Content) []string {
+	var out []string
+	add := func(bs []string) {
+		for _, b := range bs {
+			if !slices.Contains(out, b) {
+				out = append(out, b)
+			}
+		}
+	}
+	for _, e := range c.Experience {
+		add(e.Bullets)
+	}
+	if picks, ok := c.ProjectPicks(); ok {
+		for _, p := range picks {
+			add(p.Bullets)
 		}
 	}
 	return out

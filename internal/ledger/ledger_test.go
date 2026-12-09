@@ -109,8 +109,7 @@ func TestStoreMissingFileIsEmptyAndSaveRoundTrips(t *testing.T) {
 }
 
 // Unchanged bullets keep their facts, approvals included, and are not sent;
-// an edited bullet is; a bullet gone from cv.md drops; an approved inferred fact
-// survives its bullet.
+// an edited bullet is; a bullet gone from cv.md drops.
 func TestBuildMergesByHash(t *testing.T) {
 	ol, asked := fake(t, good)
 	first, _, err := Build(context.Background(), ol, "sys", cvMD, digestMD, nil)
@@ -123,8 +122,6 @@ func TestBuildMergesByHash(t *testing.T) {
 	ub := &first.Entries[0]
 	ub.Bullets[0].Facts[0].Status = "approved"
 	ub.Bullets[0].Facts[0].Text = "EDITED BY HAND"
-	ub.Bullets[0].Framings = []Framing{{Phrase: "subscription billing", From: []string{ub.Bullets[0].Facts[0].ID}, Approved: true}}
-	ub.Bullets[1].Facts = append(ub.Bullets[1].Facts, Fact{ID: "ubwis/2z", Text: "Used Kubernetes", Source: "inferred", Status: "approved"})
 
 	edited := strings.Replace(cvMD, "from 8 minutes to 28 seconds with Redis", "from 8 minutes to 25 seconds with Redis", 1)
 	*asked = nil
@@ -139,21 +136,16 @@ func TestBuildMergesByHash(t *testing.T) {
 		t.Errorf("stats %+v", st)
 	}
 	got := next.Entries[0]
-	if f := got.Bullets[0].Facts[0]; f.Text != "EDITED BY HAND" || f.Status != "approved" || len(got.Bullets[0].Framings) != 1 {
+	if f := got.Bullets[0].Facts[0]; f.Text != "EDITED BY HAND" || f.Status != "approved" {
 		t.Errorf("unchanged bullet lost its approvals: %+v", got.Bullets[0])
 	}
-	if len(got.Bullets) != 3 || got.Bullets[1].Facts[0].ID != "ubwis/3a" {
+	if len(got.Bullets) != 2 || got.Bullets[1].Facts[0].ID != "ubwis/3a" {
 		t.Errorf("new bullet should take a fresh number, not reuse 2: %+v", got.Bullets[1])
 	}
-	hold := got.Bullets[2]
-	if hold.Hash != InferredHash || len(hold.Facts) != 1 || hold.Facts[0].Text != "Used Kubernetes" {
-		t.Errorf("approved inference did not survive its bullet: %+v", hold)
-	}
-
-	// Once more with nothing changed: no calls, and the holding bullet stays one.
+	// Once more with nothing changed: no calls.
 	*asked = nil
 	again, _, _ := Build(context.Background(), ol, "sys", edited, digestMD, next)
-	if len(*asked) != 0 || len(again.Entries[0].Bullets) != 3 {
+	if len(*asked) != 0 || len(again.Entries[0].Bullets) != 2 {
 		t.Errorf("idempotent build: %d calls, %d bullets", len(*asked), len(again.Entries[0].Bullets))
 	}
 	if s := Diff(edited, digestMD, again); s.New != 0 || s.Dropped != 0 {

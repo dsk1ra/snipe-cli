@@ -52,29 +52,29 @@ func mk(must float64, has bool) atsjudge.Result {
 
 func TestPairedArithmetic(t *testing.T) {
 	rows := []atsRow{
-		{ID: "001", V: mk(0.5, true), A: mk(1, true)},    // improved
-		{ID: "002", V: mk(1, true), A: mk(0.5, true)},    // regressed
-		{ID: "003", V: mk(0.5, true), A: mk(0.5, true)},  // tied
-		{ID: "004", V: mk(0, true), A: mk(1, true)},      // improved
-		{ID: "005", V: mk(0, false), A: mk(1, true)},     // undefined on one arm: out of the pairing
-		{ID: "006", V: mk(0.25, true), A: mk(0.5, true)}, // improved
+		{ID: "001", Base: mk(0.5, true), Vs: mk(1, true)},    // improved
+		{ID: "002", Base: mk(1, true), Vs: mk(0.5, true)},    // regressed
+		{ID: "003", Base: mk(0.5, true), Vs: mk(0.5, true)},  // tied
+		{ID: "004", Base: mk(0, true), Vs: mk(1, true)},      // improved
+		{ID: "005", Base: mk(0, false), Vs: mk(1, true)},     // undefined on one run: out of the pairing
+		{ID: "006", Base: mk(0.25, true), Vs: mk(0.5, true)}, // improved
 	}
 	p := paired(rows, mustOf)
 	if p.N != 5 || p.Improved != 3 || p.Regressed != 1 || p.Tied != 1 {
 		t.Errorf("counts = %+v", p)
 	}
-	if want := (0.5 + 1 + 0.5 + 0 + 0.25) / 5; abs(p.MeanV-want) > 1e-12 {
-		t.Errorf("verbatim mean = %v, want %v", p.MeanV, want)
+	if want := (0.5 + 1 + 0.5 + 0 + 0.25) / 5; abs(p.MeanBase-want) > 1e-12 {
+		t.Errorf("base mean = %v, want %v", p.MeanBase, want)
 	}
-	if want := (1 + 0.5 + 0.5 + 1 + 0.5) / 5; abs(p.MeanA-want) > 1e-12 || abs(p.Diff-(p.MeanA-p.MeanV)) > 1e-12 {
-		t.Errorf("adapt mean = %v, diff = %v", p.MeanA, p.Diff)
+	if want := (1 + 0.5 + 0.5 + 1 + 0.5) / 5; abs(p.MeanVs-want) > 1e-12 || abs(p.Diff-(p.MeanVs-p.MeanBase)) > 1e-12 {
+		t.Errorf("vs mean = %v, diff = %v", p.MeanVs, p.Diff)
 	}
 	if got := paired(nil, mustOf); got.N != 0 || got.Diff != 0 {
 		t.Errorf("empty = %+v", got)
 	}
 
 	var b bytes.Buffer
-	atsReport(&b, "m", rows)
+	atsReport(&b, "m", "verbatim", "after", rows)
 	for _, want := range []string{"3 improved, 1 regressed, 1 tied", "paired Δ +0.250 over 5", "+0.50", "-0.50"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("report lacks %q:\n%s", want, b.String())
@@ -94,7 +94,7 @@ func TestControlWarnsWhenTheJudgeSaysMetToABlankCV(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": "VERDICT: met\nQUOTE: Ada Lovelace"}})
 	}))
 	defer yes.Close()
-	items := []atsItem{{ID: "001", Quals: qualsOf(atsReportText), Verbatim: "Ada Lovelace\nada@example.com\n"}}
+	items := []atsItem{{ID: "001", Quals: qualsOf(atsReportText), Base: "Ada Lovelace\nada@example.com\n"}}
 
 	j, _ := atsjudge.New(ollama.New(yes.URL, nil), t.TempDir(), atsjudge.Options{})
 	var b bytes.Buffer
@@ -106,8 +106,8 @@ func TestControlWarnsWhenTheJudgeSaysMetToABlankCV(t *testing.T) {
 	// The real fake cannot quote Kafka out of a CV with no bullets.
 	j, _ = atsjudge.New(atsFake(t), t.TempDir(), atsjudge.Options{})
 	b.Reset()
-	items[0].Verbatim = "Ada Lovelace\nada@example.com\n\nWork Experience\n Acme\n • Wrote Kafka consumers\n"
-	items[0].Verbatim = strings.Repeat("header\n", 6) + items[0].Verbatim
+	items[0].Base = "Ada Lovelace\nada@example.com\n\nWork Experience\n Acme\n • Wrote Kafka consumers\n"
+	items[0].Base = strings.Repeat("header\n", 6) + items[0].Base
 	if m, ok, err = atsControl(context.Background(), &b, j, items); err != nil || !ok || m != 0 || strings.Contains(b.String(), "WARNING") {
 		t.Errorf("honest judge: %v %v %v\n%s", m, ok, err, b.String())
 	}
@@ -117,14 +117,14 @@ func e3Fixture(t *testing.T) paths.Layout {
 	t.Helper()
 	l := paths.Layout{Home: t.TempDir()}
 	good := "Ada\nada@example.com\n\nWork Experience\n Acme\n   • Wrote Kafka consumers in Go\n   • Built it in Rust\n"
-	for arm, page := range map[string]string{"verbatim": "Ada\nada@example.com\n\nWork Experience\n Acme\n • Built it in Rust\n", "adapt": good} {
+	for arm, page := range map[string]string{"verbatim": "Ada\nada@example.com\n\nWork Experience\n Acme\n • Built it in Rust\n", "after": good} {
 		f := e3File{Arm: arm, Offers: []e3Result{
 			{Offer: "001", Arm: arm, Page: page, Metrics: map[string]float64{}},
 			{Offer: "002", Arm: arm, Err: "boom"},
 			{Offer: "003", Arm: arm, Page: page, Metrics: map[string]float64{}},
 		}}
-		if arm == "adapt" {
-			f.Offers = f.Offers[:2] // 003 is only on one arm
+		if arm == "after" {
+			f.Offers = f.Offers[:2] // 003 is only in one run
 		}
 		if err := f.save(e3Path(l, arm)); err != nil {
 			t.Fatal(err)
@@ -133,10 +133,10 @@ func e3Fixture(t *testing.T) paths.Layout {
 	return l
 }
 
-func TestATSItemsPairsTheArms(t *testing.T) {
+func TestATSItemsPairsTheRuns(t *testing.T) {
 	l := e3Fixture(t)
 	var w bytes.Buffer
-	items := atsItems(l, func(string) (string, error) { return atsReportText, nil }, &w)
+	items := atsItems(l, "verbatim", "after", func(string) (string, error) { return atsReportText, nil }, &w)
 	if len(items) != 1 || items[0].ID != "001" || len(items[0].Quals) != 3 {
 		t.Fatalf("items = %+v", items)
 	}
@@ -149,11 +149,11 @@ func TestTailorReadsTheJudgeCacheAndOnlyWhenItCoversEveryOffer(t *testing.T) {
 	defer func(old []metric) { suite = old }(append([]metric(nil), suite...))
 	l := e3Fixture(t)
 	report := func(string) (string, error) { return atsReportText, nil }
-	items := atsItems(l, report, &bytes.Buffer{})
+	items := atsItems(l, "verbatim", "after", report, &bytes.Buffer{})
 
 	// Nothing cached: no number, the row keeps saying a judge is needed.
-	rs := loadE3(e3Path(l, "adapt")).Offers[:1]
-	withCachedATS(l, report, rs, nil)
+	rs := loadE3(e3Path(l, "after")).Offers[:1]
+	withCachedATS(l, report, rs)
 	if _, ok := rs[0].Metrics["must_have_evidence"]; ok || naOf("must_have_evidence") != needsJudge {
 		t.Fatal("filled without a cache")
 	}
@@ -161,21 +161,22 @@ func TestTailorReadsTheJudgeCacheAndOnlyWhenItCoversEveryOffer(t *testing.T) {
 	// gate ats fills the cache, then gate tailor reads it without a model.
 	j, _ := atsjudge.New(atsFake(t), l.CacheDir(), atsjudge.Options{})
 	for _, it := range items {
-		for _, pg := range []string{it.Verbatim, it.Adapt} {
+		for _, pg := range []string{it.Base, it.Vs} {
 			if _, err := j.Score(context.Background(), it.Quals, pg); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	rs = loadE3(e3Path(l, "adapt")).Offers[:1]
+	rs = loadE3(e3Path(l, "after")).Offers[:1]
 	rs[0].Metrics = map[string]float64{} // omitempty drops an empty map from the file; a scored offer always has some
+	withCachedATS(l, report, rs)
+	// Kafka is met on the after page; Terraform is a Gap and outside the denominator.
+	if got := rs[0].Metrics["must_have_evidence"]; got != 1 {
+		t.Errorf("after must_have_evidence = %v", got)
+	}
 	base := loadE3(e3Path(l, "verbatim")).Offers
 	base[0].Metrics = map[string]float64{}
-	withCachedATS(l, report, rs, base)
-	// Kafka is met on the adapt page; Terraform is a Gap and outside the denominator.
-	if got := rs[0].Metrics["must_have_evidence"]; got != 1 {
-		t.Errorf("adapt must_have_evidence = %v", got)
-	}
+	withCachedATS(l, report, base)
 	if got := base[0].Metrics["must_have_evidence"]; got != 0 {
 		t.Errorf("verbatim must_have_evidence = %v", got)
 	}
@@ -191,7 +192,7 @@ func TestTailorReadsTheJudgeCacheAndOnlyWhenItCoversEveryOffer(t *testing.T) {
 		}
 	}
 	other := []e3Result{rs[0], {Offer: "009", Page: "a different page\n", Metrics: map[string]float64{}}}
-	withCachedATS(l, report, other, nil)
+	withCachedATS(l, report, other)
 	if naOf("must_have_evidence") != needsJudge {
 		t.Error("a partial cache filled the row")
 	}

@@ -205,7 +205,7 @@ func TestLedgerSupportedDenominator(t *testing.T) {
 func TestFamilyRefusal(t *testing.T) {
 	for _, m := range []string{"qwen3:8b", "Qwen2.5:7b", "snipe-eval", "snipe-cv"} {
 		_, err := New(nil, t.TempDir(), Options{Model: m})
-		if err == nil || !strings.Contains(err.Error(), "writer's family") || !strings.Contains(err.Error(), "--allow-same-family") {
+		if err == nil || !strings.Contains(err.Error(), "pipeline's own family") || !strings.Contains(err.Error(), "--allow-same-family") {
 			t.Errorf("%s: err = %v", m, err)
 		}
 		if _, err := New(nil, t.TempDir(), Options{Model: m, AllowSameFamily: true}); err != nil {

@@ -45,7 +45,7 @@ const DigestID = "article-digest"
 // own: the selector and the writer slice cv.md with those functions, so a
 // ledger bullet is by construction the same string they ship, wrapped lines
 // already joined. A second parser would drift, and a bullet the ledger can't
-// match back to the page is a bullet no framing can attach to.
+// match back to the page is a bullet whose approvals the gates cannot find.
 //
 // Digest lines enter the way embed.ExtractAtoms reads them ("- " and over 30
 // characters) and are flagged Render=false: evidence, never a printed line.

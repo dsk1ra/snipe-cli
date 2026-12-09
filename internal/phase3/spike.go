@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/ledger"
+	"github.com/dsk1ra/snipe-cli/internal/embed"
 	"github.com/dsk1ra/snipe-cli/internal/state"
 )
 
@@ -120,7 +120,7 @@ func (t *Tailor) spikeBackground(ctx context.Context, bullets []string, bv [][]f
 		// leaves the file alone, which is 50 MB to read for ten texts.
 		emb := t.embed
 		if rebuild {
-			emb = ledger.CachedEmbed(filepath.Join(t.L.CacheDir(), "spike-embed.json"), fingerprint, t.embed)
+			emb = embed.Cached(filepath.Join(t.L.CacheDir(), "spike-embed.json"), fingerprint, t.embed)
 		}
 		var vecs [][]float64
 		if len(flat) > 0 { // a report with no Block B needs no embedding

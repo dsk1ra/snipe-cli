@@ -1,7 +1,7 @@
 // Command gate measures the pipeline over the real cached corpus: evidence
 // selection against hand labels (goldset), the skills block (skills), typed
-// stage 1 (typed), the tailored page (tailor, ats), the printed skills block
-// (block) and the fact checker (e2).
+// stage 1 (typed), the tailored page (tailor, ats) and the printed skills
+// block (block).
 // Each needs a home with cached JDs and a real cv.md, so none of them run in CI.
 //
 //	go run ./cmd/gate skills <home> [--sweep]
@@ -14,7 +14,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: gate <goldset|skills|typed|tailor|ats|judge|labels|block> <home> ...\n       gate e2 <home> [--checker minicheck|eval] [--split whole|clause] [--n 150] [--out report.json]")
+		fmt.Fprintln(os.Stderr, "usage: gate <goldset|skills|typed|tailor|ats|judge|labels|block> <home> ...")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -30,8 +30,6 @@ func main() {
 		os.Exit(gateLabels(os.Args[2:]))
 	case "ats":
 		os.Exit(gateATS(os.Args[2:]))
-	case "e2":
-		os.Exit(gateE2(os.Args[2:]))
 	case "block":
 		os.Exit(gateBlock(os.Args[2:]))
 	case "skills":

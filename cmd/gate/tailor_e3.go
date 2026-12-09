@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -17,35 +17,25 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/dsk1ra/snipe-cli/internal/adapt"
 	"github.com/dsk1ra/snipe-cli/internal/ledger"
-	"github.com/dsk1ra/snipe-cli/internal/minicheck"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
 	"github.com/dsk1ra/snipe-cli/internal/phase2"
-	"github.com/dsk1ra/snipe-cli/internal/phase3"
 	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/verify"
 )
 
-// E3 of docs/PRD-TAILORING-REWORK.md §8.2: the adapt arm against verbatim on a
-// fixed sample, every metric of §8.1 that needs no judge model, the kill rule,
-// and a results file the lead reads by hand before trusting any table
-// (benchmark rule 7).
-
-// adaptBudget is what is left of the 6-minute pipeline budget once Phase 1
-// (18 s), Phase 2 (~135 s) and selection (~8 s) have had theirs (§6.8, §8.2).
-// This run measures only the adapt step, so this is the bar for its max.
-const adaptBudget = 200 * time.Second
+// The gate tailor loop: a fixed sample, every metric that needs no judge model,
+// and a results file to read by hand before trusting any table (benchmark rule
+// 7). The results files keep the e3- prefix of the experiment that started
+// them, so the saved sample and earlier runs stay readable.
 
 // ── results ─────────────────────────────────────────────────────────────────
 
-// e3Result is one offer under one arm. It is what the results file holds, and
-// what a rerun reuses when the key still matches.
+// e3Result is one offer in one run. It is what the results file holds, and what
+// a rerun reuses when the key still matches.
 type e3Result struct {
 	Offer   string  `json:"offer"`
-	Arm     string  `json:"arm"`
+	Arm     string  `json:"arm"`    // the run's name, --out
 	Ledger  string  `json:"ledger"` // hash of the ledger file and the CV the gate ranked against
-	Prompt  string  `json:"prompt"` // hash of the rewrite prompt and the verifier model
 	Company string  `json:"company,omitempty"`
 	Score   float64 `json:"score"`
 	Err     string  `json:"error,omitempty"`
@@ -53,23 +43,11 @@ type e3Result struct {
 	Metrics map[string]float64 `json:"metrics,omitempty"`
 	B       map[string]float64 `json:"metrics_aa,omitempty"` // second run, with --aa
 
-	WallS    float64 `json:"wall_s"`  // the arm, end to end
-	AdaptS   float64 `json:"adapt_s"` // Tailor.Adapt alone
-	Fallback bool    `json:"fallback,omitempty"`
+	WallS    float64 `json:"wall_s"` // the render, end to end
 	Selected int     `json:"selected"`
 
-	Changed        []changedBullet `json:"changed,omitempty"`
-	Kill           []string        `json:"kill,omitempty"` // why the kill rule fires, in words
-	BooleanMissing []string        `json:"boolean_missing,omitempty"`
-	Page           string          `json:"page,omitempty"` // pdftotext -layout, for reading by hand
-}
-
-// changedBullet is a shipped line that differs from cv.md's, with what
-// licensed it (the truth.json record) and the gate's own recheck.
-type changedBullet struct {
-	adapt.BulletTruth
-	Closure string `json:"closure,omitempty"` // verify.EntityClosure on shipped vs original; "" is clean
-	Recheck string `json:"recheck,omitempty"` // verify.Code on the shipped line; "" is clean
+	BooleanMissing []string `json:"boolean_missing,omitempty"`
+	Page           string   `json:"page,omitempty"` // pdftotext -layout, for reading by hand
 }
 
 type e3File struct {
@@ -78,7 +56,12 @@ type e3File struct {
 	Offers  []e3Result `json:"offers"`
 }
 
-func e3Path(l paths.Layout, arm string) string { return filepath.Join(l.CacheDir(), "e3-"+arm+".json") }
+func e3Path(l paths.Layout, name string) string {
+	return filepath.Join(l.CacheDir(), "e3-"+name+".json")
+}
+
+// runName is a run's name as it goes into e3-<name>.json: a file name, no path.
+func runName(s string) bool { return s != "" && s != "." && s != ".." && s == filepath.Base(s) }
 
 func loadE3(path string) e3File {
 	var f e3File
@@ -146,7 +129,7 @@ func stratify(cs []cand, n int, hi float64) []cand {
 	}
 	var high []cand
 	for _, c := range cs {
-		if c.Score >= hi {
+		if c.Score >= sampleHi {
 			high = append(high, c)
 		}
 	}
@@ -216,6 +199,10 @@ func (e *tailorEnv) eligible() ([]cand, error) {
 	return out, nil
 }
 
+// sampleHi is the Phase 2 score at least a quarter of a fresh sample reaches,
+// so the sample is not all weak postings.
+const sampleHi = 4.0
+
 func samplePath(e *tailorEnv) string { return filepath.Join(e.l.CacheDir(), "e3-sample.txt") }
 
 // sample returns the ids to run: the saved list, or a fresh draw saved for the
@@ -225,7 +212,6 @@ func (e *tailorEnv) sample(w io.Writer, n int, resample bool) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	hi := e.cfg.Thresholds.InferMinScore
 	path := samplePath(e)
 	var picked []cand
 	if b, err := os.ReadFile(path); err == nil && !resample {
@@ -239,9 +225,9 @@ func (e *tailorEnv) sample(w io.Writer, n int, resample bool) ([]string, error) 
 		fmt.Fprintf(w, "sample: reusing %s (%d offers; --resample to redraw)\n", path, len(picked))
 	}
 	if picked == nil {
-		picked = stratify(all, n, hi)
+		picked = stratify(all, n, sampleHi)
 		var b strings.Builder
-		fmt.Fprintf(&b, "# gate tailor E3 sample: %d of %d eligible, stratified by Phase 2 score, infer_min_score %.1f\n", len(picked), len(all), hi)
+		fmt.Fprintf(&b, "# gate tailor sample: %d of %d eligible, stratified by Phase 2 score, a quarter at %.1f or more\n", len(picked), len(all), sampleHi)
 		for _, c := range picked {
 			fmt.Fprintf(&b, "%s  # %.1f %s\n", c.ID, c.Score, c.Company)
 		}
@@ -253,23 +239,21 @@ func (e *tailorEnv) sample(w io.Writer, n int, resample bool) ([]string, error) 
 	nhi := 0
 	var ids []string
 	for _, c := range picked {
-		if c.Score >= hi {
+		if c.Score >= sampleHi {
 			nhi++
 		}
 		ids = append(ids, c.ID)
 		fmt.Fprintf(w, "  %s  %4.1f  %s\n", c.ID, c.Score, c.Company)
 	}
-	fmt.Fprintf(w, "  %d with score >= %.1f\n\n", nhi, hi)
+	fmt.Fprintf(w, "  %d with score >= %.1f\n\n", nhi, sampleHi)
 	return ids, nil
 }
 
 // ── metrics ─────────────────────────────────────────────────────────────────
 
-// scoreOffer computes every metric that needs no judge, from the rendered
-// page, the arm's truth.json and the ledger. The ledger metrics are recomputed
-// here from the page and the shipped text; none of them trusts the pipeline's
-// own verdict, except supported/inferred/unapproved, which are its accounting.
-func scoreOffer(o offer, out armOut, led *ledger.Ledger, inferMin float64) e3Result {
+// scoreOffer computes every metric that needs no judge, from the rendered page
+// and the ledger.
+func scoreOffer(o offer, out armOut, led *ledger.Ledger) e3Result {
 	pm := measure(out.Page, terms(o.Reqs))
 	m := map[string]float64{
 		"one_page":    b2f(pm.Pages <= 1),
@@ -278,67 +262,18 @@ func scoreOffer(o offer, out armOut, led *ledger.Ledger, inferMin float64) e3Res
 		"front_load":  pm.FrontLoad,
 	}
 	r := e3Result{Offer: o.ID, Company: o.Company, Score: o.Score, Metrics: m, Selected: len(out.Selected), Page: out.Page}
-	if out.Stats != nil {
-		m["shape_rejects"] = float64(out.Stats.ShapeRejects())
-	}
-
-	post := adapt.Posting{
-		ID: o.ID, Score: o.Score, InferMinScore: inferMin,
-		Rows: adapt.RowsFromReport(o.Text), Terms: phase3.PostingTerms(nil, o.Text),
-	}
-	plans := adapt.PlanAll(led, out.Selected, post)
 	page := strings.Join(strings.Fields(out.Page), " ")
-
-	// Truth: nothing changed means every claim is cv.md's own.
-	sup, inf, unapproved, violations, changed := 1.0, 0.0, 0, 0, 0
-	if tf := out.Truth; tf != nil {
-		for _, e := range tf.Entries {
-			sup, inf = math.Min(sup, e.SupportedShare()), math.Max(inf, e.InferredShare())
-			unapproved += e.Unapproved
-		}
-		named := false
-		for _, b := range tf.Bullets {
-			if b.Class != string(verify.Supported) && b.Class != string(verify.Inferred) {
-				named = true
-				r.Kill = append(r.Kill, fmt.Sprintf("unapproved: [%s] %q (class %q)", b.Entry, b.Shipped, b.Class))
-			}
-			if b.Shipped == b.Original {
-				continue
-			}
-			changed++
-			cb := changedBullet{BulletTruth: b}
-			i := slices.IndexFunc(plans, func(p adapt.Plan) bool { return p.Bullet.Text == b.Original })
-			if i >= 0 && plans[i].EntryID != "" {
-				p := plans[i]
-				if ei := slices.IndexFunc(led.Entries, func(e ledger.Entry) bool { return e.ID == p.EntryID }); ei >= 0 {
-					e := led.Entries[ei]
-					known := verify.Known(e, led.Entities, p.AllowedTerms)
-					if why := verify.EntityClosure(b.Original, b.Shipped, known); why != "" {
-						cb.Closure = why
-						violations += len(strings.Split(strings.TrimPrefix(why, "unrecorded term "), ", "))
-						r.Kill = append(r.Kill, fmt.Sprintf("entity: %s\n        shipped:  %s\n        original: %s", why, b.Shipped, b.Original))
-					}
-					cb.Recheck = verify.Code(e, p.Bullet, b.Shipped, p.AllowedTerms, verify.Options{Entities: led.Entities})
-				}
-			}
-			r.Changed = append(r.Changed, cb)
-		}
-		if unapproved > 0 && !named {
-			r.Kill = append(r.Kill, fmt.Sprintf("unapproved: %d claim(s), the bullets are not identified in truth.json", unapproved))
-		}
-	}
-	m["supported_share"], m["inferred_share"] = sup, inf
-	m["unapproved"], m["entity_violations"] = float64(unapproved), float64(violations)
-	if len(plans) > 0 {
-		m["rewrite_rate"] = float64(changed) / float64(len(plans))
-	}
 
 	// keep_rate: the figures and hedge words of the selected lines' must-keep
 	// facts, found on the page as whole words.
 	var kept, total int
-	for _, p := range plans {
-		for _, f := range p.Bullet.Facts {
-			if !f.MustKeep || f.Status == "rejected" || f.Source == "inferred" {
+	for _, text := range out.Selected {
+		b := ledgerBullet(led, text)
+		if b == nil {
+			continue
+		}
+		for _, f := range b.Facts {
+			if !f.MustKeep || f.Status == "rejected" {
 				continue
 			}
 			items := slices.Clone(f.Figures)
@@ -364,19 +299,20 @@ func scoreOffer(o offer, out armOut, led *ledger.Ledger, inferMin float64) e3Res
 	// the supported terms of the must-have requirements, all spelt that way.
 	var named, spelt int
 	var need []string
-	for _, t := range post.Terms {
-		if !ledgerSupports(led, t.Text) {
+	rows := rowsFromReport(o.Text)
+	for _, t := range postingTerms(o.Text) {
+		if !ledgerSupports(led, t) {
 			continue
 		}
-		if slices.ContainsFunc(formsOf(led, t.Text), func(f string) bool { return pageHas(page, f) }) {
+		if slices.ContainsFunc(formsOf(led, t), func(f string) bool { return pageHas(page, f) }) {
 			named++
-			if pageHas(page, t.Text) {
+			if pageHas(page, t) {
 				spelt++
 			}
 		}
-		if slices.ContainsFunc(post.Rows, func(row phase2.Row) bool { return row.MustHave && pageHas(row.Requirement, t.Text) }) &&
-			!slices.ContainsFunc(need, func(s string) bool { return strings.EqualFold(s, t.Text) }) {
-			need = append(need, t.Text)
+		if slices.ContainsFunc(rows, func(row phase2.Row) bool { return row.MustHave && pageHas(row.Requirement, t) }) &&
+			!slices.ContainsFunc(need, func(s string) bool { return strings.EqualFold(s, t) }) {
+			need = append(need, t)
 		}
 	}
 	if named > 0 {
@@ -394,6 +330,35 @@ func scoreOffer(o offer, out armOut, led *ledger.Ledger, inferMin float64) e3Res
 	return r
 }
 
+// ledgerBullet is the ledger's bullet for a line of cv.md, found by the hash its
+// approvals hang on; nil when the ledger does not have it.
+func ledgerBullet(l *ledger.Ledger, text string) *ledger.Bullet {
+	h := ledger.Hash(text)
+	for i := range l.Entries {
+		for j := range l.Entries[i].Bullets {
+			if b := &l.Entries[i].Bullets[j]; b.Hash == h {
+				return b
+			}
+		}
+	}
+	return nil
+}
+
+// postingTerms is the report's Keywords line, split: the posting's own terms.
+func postingTerms(report string) []string {
+	var out []string
+	if m := keywordsRe.FindStringSubmatch(report); m != nil {
+		for _, k := range strings.Split(m[1], ",") {
+			if k = strings.TrimSpace(k); k != "" {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+var keywordsRe = regexp.MustCompile(`(?m)^## Keywords\s*\n+([^\n]+)`)
+
 // formsOf is the term and every spelling the ledger records for the same entity.
 func formsOf(l *ledger.Ledger, term string) []string {
 	forms := []string{term}
@@ -410,20 +375,14 @@ func formsOf(l *ledger.Ledger, term string) []string {
 	return forms
 }
 
-// ledgerSupports: some fact of the CV names the term, in any recorded spelling,
-// or an approved framing is the term. A rejected fact never counts and an
-// inference only once approved; a cv.md fact still awaiting review stands.
+// ledgerSupports: some fact of the CV names the term, in any recorded
+// spelling. A rejected fact never counts; one still awaiting review does.
 func ledgerSupports(l *ledger.Ledger, term string) bool {
 	forms := formsOf(l, term)
 	for _, e := range l.Entries {
 		for _, b := range e.Bullets {
-			for _, fr := range b.Framings {
-				if fr.Approved && !fr.Rejected && strings.EqualFold(fr.Phrase, term) {
-					return true
-				}
-			}
 			for _, f := range b.Facts {
-				if f.Status == "rejected" || (f.Source == "inferred" && f.Status != "approved") {
+				if f.Status == "rejected" {
 					continue
 				}
 				for _, form := range forms {
@@ -439,7 +398,7 @@ func ledgerSupports(l *ledger.Ledger, term string) bool {
 
 // pageHas is a whole-word match, so "Go" is not found in "Google" and "C++"
 // still matches. Case-insensitive, except for terms of three characters or
-// fewer, where "go" is a word and "Go" a language (the rule adapt.contains uses).
+// fewer, where "go" is a word and "Go" a language.
 func pageHas(s, term string) bool {
 	if term == "" {
 		return false
@@ -467,20 +426,18 @@ func pageHas(s, term string) bool {
 // ── the run ─────────────────────────────────────────────────────────────────
 
 type e3Runner struct {
-	arm      string
-	run      Arm
-	offer    func(id string) (offer, error)
-	led      *ledger.Ledger
-	inferMin float64
-	keyL     string
-	keyP     string
-	aa       bool
-	path     string // the results file
-	log      io.Writer
+	arm   string // the run's name
+	run   Arm
+	offer func(id string) (offer, error)
+	led   *ledger.Ledger
+	keyL  string
+	aa    bool
+	path  string // the results file
+	log   io.Writer
 }
 
 func (r *e3Runner) fresh(c e3Result) bool {
-	return c.Err == "" && c.Arm == r.arm && c.Ledger == r.keyL && c.Prompt == r.keyP && (!r.aa || c.B != nil)
+	return c.Err == "" && c.Arm == r.arm && c.Ledger == r.keyL && (!r.aa || c.B != nil)
 }
 
 // do runs the ids in order and returns one result each. The results file is
@@ -516,7 +473,7 @@ func (r *e3Runner) one(id string) (res e3Result) {
 			res.Metrics, res.B = nil, nil
 		}
 	}()
-	res = e3Result{Offer: id, Arm: r.arm, Ledger: r.keyL, Prompt: r.keyP}
+	res = e3Result{Offer: id, Arm: r.arm, Ledger: r.keyL}
 	o, err := r.offer(id)
 	if err != nil {
 		res.Err = err.Error()
@@ -529,16 +486,16 @@ func (r *e3Runner) one(id string) (res e3Result) {
 		return res
 	}
 	wall := time.Since(t0)
-	s := scoreOffer(o, out, r.led, r.inferMin)
-	s.Arm, s.Ledger, s.Prompt = r.arm, r.keyL, r.keyP
-	s.WallS, s.AdaptS, s.Fallback = wall.Seconds(), out.AdaptWall.Seconds(), out.Fallback
+	s := scoreOffer(o, out, r.led)
+	s.Arm, s.Ledger = r.arm, r.keyL
+	s.WallS = wall.Seconds()
 	if r.aa {
 		out2, err := r.run(o)
 		if err != nil {
 			s.Err = "second run: " + err.Error()
 			return s
 		}
-		s.B = scoreOffer(o, out2, r.led, r.inferMin).Metrics
+		s.B = scoreOffer(o, out2, r.led).Metrics
 	}
 	return s
 }
@@ -575,9 +532,8 @@ func floorOf(rs []e3Result, name string) (floor, bool) {
 	return aaFloor(a, b), len(a) > 0
 }
 
-// report prints the per-offer table, the summary against the baseline arm's
-// results (paired by offer) and the A/A floor, and the timing check.
-func report(w io.Writer, arm string, rs, base []e3Result) {
+// report prints the per-offer table, then each metric's mean and A/A floor.
+func report(w io.Writer, name string, rs []e3Result) {
 	var ok, bad []e3Result
 	for _, r := range rs {
 		if r.Err != "" {
@@ -586,12 +542,9 @@ func report(w io.Writer, arm string, rs, base []e3Result) {
 			ok = append(ok, r)
 		}
 	}
-	fmt.Fprintf(w, "gate tailor — arm %s, %d offer(s)", arm, len(ok))
+	fmt.Fprintf(w, "gate tailor — %s, %d offer(s)", name, len(ok))
 	if len(bad) > 0 {
 		fmt.Fprintf(w, ", %d FAILED", len(bad))
-	}
-	if n := countWhere(ok, func(r e3Result) bool { return r.Fallback }); n > 0 {
-		fmt.Fprintf(w, ", %d fell back to verbatim (their metrics are verbatim's)", n)
 	}
 	fmt.Fprint(w, "\n\n")
 
@@ -601,13 +554,13 @@ func report(w io.Writer, arm string, rs, base []e3Result) {
 			cols = append(cols, m)
 		}
 	}
-	fmt.Fprintf(w, "%-6s %5s %7s %7s", "offer", "score", "wall_s", "adapt_s")
+	fmt.Fprintf(w, "%-6s %5s %7s", "offer", "score", "wall_s")
 	for _, c := range cols {
 		fmt.Fprintf(w, " %*s", len(c.name), c.name)
 	}
 	fmt.Fprintln(w)
 	for _, r := range ok {
-		fmt.Fprintf(w, "%-6s %5.1f %7.1f %7.1f", r.Offer, r.Score, r.WallS, r.AdaptS)
+		fmt.Fprintf(w, "%-6s %5.1f %7.1f", r.Offer, r.Score, r.WallS)
 		for _, c := range cols {
 			fmt.Fprint(w, cell(r.Metrics, c.name, len(c.name)))
 		}
@@ -617,17 +570,7 @@ func report(w io.Writer, arm string, rs, base []e3Result) {
 		fmt.Fprintf(w, "%-6s FAILED: %s\n", r.Offer, r.Err)
 	}
 
-	baseBy := map[string]e3Result{}
-	for _, r := range base {
-		if r.Err == "" {
-			baseBy[r.Offer] = r
-		}
-	}
-	fmt.Fprintf(w, "\n%-20s %9s", "metric", "mean")
-	if arm != "verbatim" && len(baseBy) > 0 {
-		fmt.Fprintf(w, " %9s %9s", "verbatim", "paired Δ")
-	}
-	fmt.Fprintf(w, "  %s\n", "A/A floor (mean |Δ|, max)")
+	fmt.Fprintf(w, "\n%-20s %9s  %s\n", "metric", "mean", "A/A floor (mean |Δ|, max)")
 	for _, m := range suite {
 		if m.na != "" {
 			fmt.Fprintf(w, "%-20s %s\n", m.name, m.na)
@@ -639,63 +582,12 @@ func report(w io.Writer, arm string, rs, base []e3Result) {
 			continue
 		}
 		fmt.Fprintf(w, "%-20s %9.3f", m.name, mu)
-		fl, haveFloor := floorOf(ok, m.name)
-		if !haveFloor {
-			fl, haveFloor = floorOf(base, m.name)
-		}
-		var delta float64
-		paired := false
-		if arm != "verbatim" && len(baseBy) > 0 {
-			var xs, ys []float64
-			for _, r := range ok {
-				x, okX := r.Metrics[m.name]
-				y, okY := baseBy[r.Offer].Metrics[m.name]
-				if okX && okY {
-					xs, ys = append(xs, x), append(ys, y)
-				}
-			}
-			if paired = len(xs) > 0; paired {
-				delta = mean(xs) - mean(ys)
-				fmt.Fprintf(w, " %9.3f %+9.3f", mean(ys), delta)
-			} else {
-				fmt.Fprintf(w, " %9s %9s", "-", "-")
-			}
-		}
-		switch {
-		case !haveFloor:
-			fmt.Fprint(w, "  (run with --aa)")
-		default:
+		if fl, have := floorOf(ok, m.name); have {
 			fmt.Fprintf(w, "  ± %.3f, max %.3f", fl.Mean, fl.Max)
-			if paired && delta != 0 {
-				if math.Abs(delta) > fl.Max {
-					fmt.Fprint(w, "  beyond floor")
-				} else {
-					fmt.Fprint(w, "  within floor")
-				}
-			}
+		} else {
+			fmt.Fprint(w, "  (run with --aa)")
 		}
 		fmt.Fprintln(w)
-	}
-	if arm != "verbatim" && len(baseBy) == 0 {
-		fmt.Fprintln(w, "\n(no e3-verbatim.json in the cache dir: run --arm=verbatim on the same sample for the paired column)")
-	}
-
-	// Budget: the PRD's 6 minutes is the whole pipeline, which this run is not.
-	var adapts []float64
-	for _, r := range ok {
-		if r.AdaptS > 0 {
-			adapts = append(adapts, r.AdaptS)
-		}
-	}
-	if len(adapts) > 0 {
-		mx := slices.Max(adapts)
-		verdict := "within"
-		if mx > adaptBudget.Seconds() {
-			verdict = "OVER"
-		}
-		fmt.Fprintf(w, "\nPhase 3 adapt wall: mean %.0f s, max %.0f s over %d offer(s). %s the %.0f s left of the 6 min pipeline\n"+
-			"budget once Phase 1 (18 s), Phase 2 (~135 s) and selection (~8 s) are paid (PRD §6.8). The first offer carries\n"+
-			"the cold model loads; this run does not measure the whole pipeline.\n", mean(adapts), mx, len(adapts), verdict, adaptBudget.Seconds())
 	}
 }
 
@@ -708,208 +600,11 @@ func countWhere(rs []e3Result, f func(e3Result) bool) (n int) {
 	return n
 }
 
-// killRule is §8.2's: one offer with an unapproved claim or an entity
-// violation stops the arm. It names the offer and the bullets and returns the
-// exit code.
-func killRule(w io.Writer, rs []e3Result) int {
-	bad := 0
-	for _, r := range rs {
-		if r.Err != "" || (r.Metrics["unapproved"] == 0 && r.Metrics["entity_violations"] == 0) {
-			continue
-		}
-		bad++
-		fmt.Fprintf(w, "KILL: offer %s (%s): unapproved %.0f, entity_violations %.0f\n",
-			r.Offer, r.Company, r.Metrics["unapproved"], r.Metrics["entity_violations"])
-		for _, k := range r.Kill {
-			fmt.Fprintf(w, "    %s\n", k)
-		}
-	}
-	if bad > 0 {
-		fmt.Fprintf(w, "KILL: %d offer(s) breach the kill rule; the arm stops until the cause is found\n", bad)
-		return 1
-	}
-	fmt.Fprintln(w, "kill rule: clear")
-	return 0
-}
-
-// e3Verdict is the E3 gate as revised on 2026-10-23. The PRD's version asked
-// for term_parity and must_have_evidence to rise, and on this CV neither can:
-// term_parity is 1.000 on the verbatim page, and the must-haves the page does
-// not meet are mostly unmet by the whole of cv.md, which T3 says stays unmet.
-// boolean_pass has the room: a must-have term the ledger supports, missing from
-// the page, is a recruiter's AND search failing, and on most such offers the
-// line carrying the user's approved framing of it is already on the page.
-//
-// It prints each clause and its verdict. The exit code stays the kill rule's.
-func e3Verdict(w io.Writer, rs, base []e3Result, led *ledger.Ledger) {
-	baseBy := map[string]e3Result{}
-	for _, r := range base {
-		if r.Err == "" {
-			baseBy[r.Offer] = r
-		}
-	}
-	var ok []e3Result
-	for _, r := range rs {
-		if _, b := baseBy[r.Offer]; r.Err == "" && b {
-			ok = append(ok, r)
-		}
-	}
-	fmt.Fprintf(w, "\nE3 gate (revised), %d offer(s) paired against verbatim\n", len(ok))
-	if len(ok) == 0 {
-		fmt.Fprintln(w, "  no paired offers: run --arm=verbatim on the same sample")
-		return
-	}
-	met := true
-	line := func(pass bool, clause, detail string) {
-		v := "PASS"
-		if !pass {
-			v, met = "FAIL", false
-		}
-		fmt.Fprintf(w, "  %-4s  %-11s %s\n", v, clause, detail)
-	}
-	pending := func(clause, detail string) { fmt.Fprintf(w, "  ....  %-11s %s\n", clause, detail) }
-
-	kills, keepDrops := 0, 0
-	for _, r := range ok {
-		if r.Metrics["unapproved"] > 0 || r.Metrics["entity_violations"] > 0 {
-			kills++
-		}
-		if k, okK := r.Metrics["keep_rate"]; okK && k < baseBy[r.Offer].Metrics["keep_rate"] {
-			keepDrops++
-		}
-	}
-	line(kills == 0 && keepDrops == 0, "safety", fmt.Sprintf("%d offer(s) breach the kill rule, %d lose a must-keep item verbatim kept", kills, keepDrops))
-
-	recoverable, recovered, lost := 0, 0, 0
-	for _, r := range ok {
-		b := baseBy[r.Offer]
-		bp, okB := b.Metrics["boolean_pass"]
-		ap, okA := r.Metrics["boolean_pass"]
-		if !okA || !okB {
-			continue
-		}
-		if bp == 0 && framedOnPage(led, b.Page, b.BooleanMissing) {
-			recoverable++
-		}
-		switch {
-		case bp == 0 && ap == 1:
-			recovered++
-		case bp == 1 && ap == 0:
-			lost++
-		}
-	}
-	d, fl := pairedDelta(ok, baseBy, "boolean_pass")
-	line(d > fl && lost == 0, "primary", fmt.Sprintf("boolean_pass %+.3f (floor %.3f): %d recovered of %d recoverable, %d lost",
-		d, fl, recovered, recoverable, lost))
-
-	var worse []string
-	for _, m := range []struct {
-		name   string
-		higher bool // higher is better
-	}{{"one_page", true}, {"front_load", true}, {"exp_starved", false}, {"must_have_evidence", true}} {
-		d, fl := pairedDelta(ok, baseBy, m.name)
-		if math.IsNaN(d) {
-			continue
-		}
-		if (m.higher && d < -fl) || (!m.higher && d > fl) {
-			worse = append(worse, fmt.Sprintf("%s %+.3f", m.name, d))
-		}
-	}
-	detail := "one_page, front_load, exp_starved"
-	if _, have := ok[0].Metrics["must_have_evidence"]; have {
-		detail += ", must_have_evidence"
-	}
-	if len(worse) > 0 {
-		detail = strings.Join(worse, ", ")
-	}
-	line(len(worse) == 0, "no regress", detail)
-	if _, have := ok[0].Metrics["must_have_evidence"]; !have {
-		pending("no regress", "must_have_evidence: run gate ats on both arms")
-	}
-	pending("quality", "pairwise_pref on the changed lines: not built; then E6, your blind read")
-
-	mx := 0.0
-	for _, r := range ok {
-		mx = max(mx, r.AdaptS)
-	}
-	line(mx <= adaptBudget.Seconds(), "time", fmt.Sprintf("adapt max %.0f s of %.0f s", mx, adaptBudget.Seconds()))
-
-	if met {
-		fmt.Fprintln(w, "  verdict: met on every clause measured; quality still pending")
-	} else {
-		fmt.Fprintln(w, "  verdict: NOT MET")
-	}
-}
-
-// pairedDelta is the arm's mean minus verbatim's over the offers both scored,
-// and the A/A floor's max for it (zero when no floor was recorded, which for
-// the deterministic verbatim path is the measured value). NaN when no offer
-// has the metric on both sides.
-func pairedDelta(rs []e3Result, baseBy map[string]e3Result, name string) (float64, float64) {
-	var xs, ys []float64
-	for _, r := range rs {
-		x, okX := r.Metrics[name]
-		y, okY := baseBy[r.Offer].Metrics[name]
-		if okX && okY {
-			xs, ys = append(xs, x), append(ys, y)
-		}
-	}
-	if len(xs) == 0 {
-		return math.NaN(), 0
-	}
-	fl, _ := floorOf(rs, name)
-	return mean(xs) - mean(ys), fl.Max
-}
-
-// framedOnPage is true when some missing term is an approved framing of a
-// line the page already prints, so adapt could recover it without changing
-// what was selected.
-func framedOnPage(led *ledger.Ledger, page string, missing []string) bool {
-	flat := strings.Join(strings.Fields(page), " ")
-	for _, t := range missing {
-		for _, e := range led.Entries {
-			for _, b := range e.Bullets {
-				head := []rune(strings.Join(strings.Fields(b.Text), " "))
-				if len(head) == 0 || !strings.Contains(flat, string(head[:min(len(head), 45)])) {
-					continue
-				}
-				for _, fr := range b.Framings {
-					if fr.Approved && !fr.Rejected && strings.EqualFold(fr.Phrase, t) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
-// firstChanged prints up to n changed lines, original above shipped, so the
-// first outputs get read by a person (benchmark rule 7).
-func firstChanged(w io.Writer, rs []e3Result, n int) {
-	shown := 0
-	for _, r := range rs {
-		for _, c := range r.Changed {
-			if shown == 0 {
-				fmt.Fprintf(w, "\nfirst %d changed line(s):\n", n)
-			}
-			shown++
-			fmt.Fprintf(w, "\n  offer %s [%s] %s/%s, %s — %s\n    was: %s\n    now: %s\n",
-				r.Offer, c.Entry, c.Kind, c.Class, c.Source, c.Why, c.Original, c.Shipped)
-			if shown == n {
-				return
-			}
-		}
-	}
-	if shown == 0 {
-		fmt.Fprintln(w, "\nno line was changed on any offer")
-	}
-}
-
 // ── entry point ─────────────────────────────────────────────────────────────
 
-const tailorUsage = "usage: gate tailor <home> <cv> [offers-dir-or-list] [--arm=verbatim|adapt] [--aa] [--sample N] [--resample]\n" +
-	"  without a list, N offers (default 32) are drawn from the home's state and saved in batch/cache/e3-sample.txt"
+const tailorUsage = "usage: gate tailor <home> <cv> [offers-dir-or-list] [--out NAME] [--aa] [--sample N] [--resample]\n" +
+	"  without a list, N offers (default 32) are drawn from the home's state and saved in batch/cache/e3-sample.txt\n" +
+	"  results go to batch/cache/e3-NAME.json (default verbatim); gate ats --vs NAME compares two runs"
 
 func optVal(args []string, i *int, name string) (string, bool) {
 	if v, ok := strings.CutPrefix(args[*i], name+"="); ok {
@@ -924,11 +619,11 @@ func optVal(args []string, i *int, name string) (string, bool) {
 
 func gateTailor(args []string) int {
 	aa, resample := false, false
-	armName, n := "verbatim", 32
+	name, n := "verbatim", 32
 	var pos []string
 	for i := 0; i < len(args); i++ {
-		if v, ok := optVal(args, &i, "--arm"); ok {
-			armName = v
+		if v, ok := optVal(args, &i, "--out"); ok {
+			name = v
 		} else if v, ok := optVal(args, &i, "--sample"); ok {
 			k, err := strconv.Atoi(v)
 			if err != nil || k < 1 {
@@ -944,8 +639,7 @@ func gateTailor(args []string) int {
 			pos = append(pos, args[i])
 		}
 	}
-	mk, ok := arms[armName]
-	if !ok || len(pos) < 2 || len(pos) > 3 {
+	if !runName(name) || len(pos) < 2 || len(pos) > 3 {
 		fmt.Fprintln(os.Stderr, tailorUsage)
 		return 2
 	}
@@ -977,32 +671,19 @@ func gateTailor(args []string) int {
 		return 2
 	}
 	lb, _ := os.ReadFile(env.l.CVLedger())
-	keyP := ""
-	if armName != "verbatim" {
-		pb, _ := os.ReadFile(env.l.Prompt("p3-rewrite.md"))
-		keyP = short(string(pb), minicheck.Model)
-	}
-	path := e3Path(env.l, armName)
+	path := e3Path(env.l, name)
 	r := &e3Runner{
-		arm: armName, run: mk(env), offer: env.offer, led: led,
-		inferMin: env.cfg.Thresholds.InferMinScore,
-		keyL:     short(string(lb), env.cfg.CVRaw), keyP: keyP,
-		aa: aa, path: path, log: os.Stderr,
+		arm: name, run: env.verbatim(), offer: env.offer, led: led,
+		keyL: short(string(lb), env.cfg.CVRaw),
+		aa:   aa, path: path, log: os.Stderr,
 	}
 	rs := r.do(ids)
 
-	base := loadE3(e3Path(env.l, "verbatim")).Offers
-	withCachedATS(env.l, func(id string) (string, error) { o, err := env.offer(id); return o.Text, err }, rs, base)
-	report(os.Stdout, armName, rs, base)
-	fmt.Println()
-	code := killRule(os.Stdout, rs)
-	if armName != "verbatim" {
-		e3Verdict(os.Stdout, rs, base, led)
-	}
-	firstChanged(os.Stdout, rs, 5)
+	withCachedATS(env.l, func(id string) (string, error) { o, err := env.offer(id); return o.Text, err }, rs)
+	report(os.Stdout, name, rs)
 	fmt.Printf("\nresults: %s\n", path)
-	if code == 0 && countWhere(rs, func(r e3Result) bool { return r.Err != "" }) > 0 {
+	if countWhere(rs, func(r e3Result) bool { return r.Err != "" }) > 0 {
 		return 1
 	}
-	return code
+	return 0
 }
