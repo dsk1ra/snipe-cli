@@ -125,10 +125,10 @@ never run in production:
 
 | caller | model |
 |---|---|
-| `internal/phase1`, the pre-score | `snipe-screen` |
-| `internal/extract` (`extract.go`, `cvstack.go`) | `snipe-screen` |
-| `internal/ledger` (`build.go`, `framings.go`) | `snipe-eval` |
-| `internal/suggest` | `snipe-eval` |
+| `internal/pipeline/phase1`, the pre-score | `snipe-screen` |
+| `internal/pipeline/extract` (`extract.go`, `cvstack.go`) | `snipe-screen` |
+| `internal/cv/ledger` (`build.go`, `framings.go`) | `snipe-eval` |
+| `internal/cv/suggest` | `snipe-eval` |
 | `internal/adapt`, `--writer adapt` | `snipe-eval` |
 
 Before upgrading, either declare their schemas alphabetically too, which

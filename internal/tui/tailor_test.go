@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/suggest"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/suggest"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // The tailored-text screen: the text is there before any suggestion is, a

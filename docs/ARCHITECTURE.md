@@ -36,20 +36,22 @@
 
 ## What is here
 
-One Go binary. `internal/` is a package per concern, `cmd/snipe` is the binary,
-`cmd/gate` the quality gates.
+One Go binary. `cmd/snipe` is the binary and `cmd/gate` the quality gates.
+`internal/` groups its packages by layer, and a package imports only from its
+own layer or the ones above it in this table:
 
-| concern | package |
-|---|---|
-| orchestration | `internal/run` |
-| phases | `internal/phase1`, `internal/phase2`, `internal/phase3` |
-| CV selection | `internal/cvselect` |
-| render | `internal/latex`, `internal/fill`, `internal/pdf` |
-| providers | `internal/providers`, `internal/scan`, `internal/registry` |
-| tracker | `internal/tracker` |
-| TUI | `internal/tui` |
+| layer | packages | holds |
+|---|---|---|
+| `internal/text` | `text` | CV and JD cleaning, and salary parsing |
+| `internal/config` | `config`, `paths` | the user layer (`cv.md`, `config/profile.*`) and every file path |
+| `internal/store` | `state`, `tracker` | per-offer progress and the application tracker |
+| `internal/llm` | `ollama`, `embed` | the Ollama client and the embedding index |
+| `internal/source` | `providers`, `scan`, `registry` | where postings come from: providers, the scanner, its company list |
+| `internal/cv` | `rank`, `fill`, `pdf`, `guards`, `ledger`, `suggest` | ranking, filling, checking and compiling the CV; the fact ledger; reword suggestions |
+| `internal/pipeline` | `run`, `phase1`, `phase2`, `phase3`, `extract`, `caps`, `aliases` | the three phases, the runner, the posting-fact caps and skill aliases |
+| `internal/tui` | `tui` | the terminal UI |
 
-Every path lives in `internal/paths` and nothing else joins one. The data root
+Every path lives in `internal/config/paths` and nothing else joins one. The data root
 splits by what you lose if it is gone: `batch/state/` is the record,
 `batch/cache/` is derived and safe to delete, and the per-offer directories are
 their own thing.
@@ -72,8 +74,8 @@ the page.
 **Rule:** customization (archetypes, narrative, comp targets, location policy,
 scoring weights) goes in `config/profile.md` or `config/profile.yml`.
 
-`config/profile.md` is a hard dependency: `internal/phase1` and
-`internal/phase2` read it at runtime.
+`config/profile.md` is a hard dependency: `internal/pipeline/phase1` and
+`internal/pipeline/phase2` read it at runtime.
 
 `cv.pinned_projects` in `config/profile.yml` forces a project past the
 `maxProjects` cut whatever the posting scores it, matched case-insensitively as a
@@ -90,7 +92,7 @@ against a run made before the pin existed.
 ```
 ./snipe                      the TUI (default)
   ├─ snipe run               the three-phase pipeline
-  ├─ snipe scan              portals.yml + data/registry.tsv → internal/providers → the queue
+  ├─ snipe scan              portals.yml + data/registry.tsv → internal/source/providers → the queue
   ├─ snipe registry          pay gap data → careers-page crawl → data/registry.tsv
   ├─ snipe add               one pasted JD, queued or run
   └─ snipe tracker fix       canonical statuses, one row per opening
@@ -124,7 +126,7 @@ of the three and `cv.md` is user data that is never committed.
    for seniority in code. `comp` is computed from the posted salary.
    Below 3.0 the verdict is Skip; an Apply under 3.5 becomes Consider
 6. **Report**: Save as `reports/{num}-{company}-{date}.md`
-7. **PDF**: Generate ATS-optimised CV through `internal/pdf`, compiling `templates/cv-template.tex`
+7. **PDF**: Generate ATS-optimised CV through `internal/cv/pdf`, compiling `templates/cv-template.tex`
 8. **Track**: Write TSV to `batch/tracker-additions/`, auto-merged
 
 ## Batch Processing
@@ -132,7 +134,7 @@ of the three and `cv.md` is user data that is never committed.
 The batch system processes multiple offers in a fully local 3-phase pipeline (Ollama only — no cloud LLM calls):
 
 ```
-batch-input.tsv    →  internal/run  →  Phase 1 score → Phase 2 eval → Phase 3 CV/PDF
+batch-input.tsv    →  internal/pipeline/run  →  Phase 1 score → Phase 2 eval → Phase 3 CV/PDF
 (id, url, source)     (orchestrator)    (all local Ollama workers)
                            │
               batch/state/local-state.tsv
@@ -172,7 +174,7 @@ Scripts maintain data consistency:
 | `snipe doctor` | Setup, state and tracker integrity in one pass |
 | `snipe tracker fix` | Canonical statuses, one row per opening, working report links |
 
-Both live in `internal/tracker`. What used to be four scripts and a setup
+Both live in `internal/store/tracker`. What used to be four scripts and a setup
 checker is two subcommands, because the checks always ran together and a
 half-fixed tracker was never a state anyone wanted.
 

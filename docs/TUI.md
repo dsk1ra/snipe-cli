@@ -172,7 +172,7 @@ without any suggestion.
   rebuilding again gets the original back. `o` opens the PDF.
 - `esc`, `q` or `t` closes the screen.
 
-Suggestions are vetted in code (`internal/suggest`): a bullet keeps every figure
+Suggestions are vetted in code (`internal/cv/suggest`): a bullet keeps every figure
 and adds none, names no product `cv.md` lacks, swaps at most three words and may
 not grow by more than an eighth; a skill must be a spelling the posting itself
 uses. The model's habit is to append an outcome the CV never states, so most

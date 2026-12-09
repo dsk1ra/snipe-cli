@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // The demo candidate. Everything the sandbox writes is invented, so the fixture
@@ -20,7 +20,7 @@ import (
 // used to be a real name, which put a real person into a committed fixture.
 const demoCandidate = "A. Candidate"
 
-// demoCVFile mirrors the derivation in internal/phase3: spaces become dashes.
+// demoCVFile mirrors the derivation in internal/pipeline/phase3: spaces become dashes.
 func demoCVFile() string {
 	return strings.ReplaceAll(demoCandidate, " ", "-") + "-CV.pdf"
 }

@@ -5,7 +5,7 @@
 # 0.865, 11 postings better and 1 worse. See docs/ledgers/INFERENCE-EXPERIMENTS.md.
 #
 # Ollama 0.31.1 treats this model as able to think and then ignores the JSON
-# schema, so the judge call sends think: false (internal/phase3/judge.go).
+# schema, so the judge call sends think: false (internal/pipeline/phase3/judge.go).
 #
 # The base is unsloth's UD-Q4_K_M GGUF in ~/models, 16,947,541,728 bytes, sha256
 # f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f:

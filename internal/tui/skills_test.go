@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/aliases"
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/aliases"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // The skills screen end to end: an add reaches skills.yml and the block, a

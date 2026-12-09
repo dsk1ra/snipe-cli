@@ -15,20 +15,20 @@ Rules for the pipeline and everything under `batch/`. The repo-wide data
 contract is in `docs/ARCHITECTURE.md` and still applies. The ledgers with the
 evidence behind these numbers are in `docs/ledgers/`.
 
-## The 3-phase pipeline (`internal/run`)
+## The 3-phase pipeline (`internal/pipeline/run`)
 
 | Phase | Script | Model | Output |
 |-------|--------|-------|--------|
-| 1 pre-score | `internal/phase1` | `snipe-screen` (Qwen3 4B q8_0) | `batch/scores/<id>.json` |
-| 2 evaluate | `internal/phase2` | `snipe-eval` (Qwen3 30B-A3B Q4_K_M) | `reports/<NNN>-<slug>-<date>.md`, `batch/evals/<id>.json` |
-| 3 tailor CV | `internal/phase3` | `snipe-embed` selects, `snipe-judge` (Gemma 4 26B-A4B) reranks when there are exemplars | `output/<date>_<slug>_<NNN>/` |
+| 1 pre-score | `internal/pipeline/phase1` | `snipe-screen` (Qwen3 4B q8_0) | `batch/scores/<id>.json` |
+| 2 evaluate | `internal/pipeline/phase2` | `snipe-eval` (Qwen3 30B-A3B Q4_K_M) | `reports/<NNN>-<slug>-<date>.md`, `batch/evals/<id>.json` |
+| 3 tailor CV | `internal/pipeline/phase3` | `snipe-embed` selects, `snipe-judge` (Gemma 4 26B-A4B) reranks when there are exemplars | `output/<date>_<slug>_<NNN>/` |
 
 `snipe-embed` (Qwen3 Embedding 0.6B q8_0) backs Phase 2's evidence matching and
-Phase 3's bullet selection (`internal/embed`). `snipe-cv` (Qwen2.5 7B Coder) is
+Phase 3's bullet selection (`internal/llm/embed`). `snipe-cv` (Qwen2.5 7B Coder) is
 no longer called by the Go pipeline. `gate ats` grades with `gemma3:4b-it-q8_0`,
 a different family from the pipeline's Qwen models.
 
-Then the tracker merge → `data/applications.md`, and the integrity pass (`internal/tracker`).
+Then the tracker merge → `data/applications.md`, and the integrity pass (`internal/store/tracker`).
 
 **Phase 1** fetches the JD (provider API or HTML), caches it to `batch/jds/<id>.txt`,
 scores schema-constrained. `score = cv_match×0.625 + north_star×0.375`.

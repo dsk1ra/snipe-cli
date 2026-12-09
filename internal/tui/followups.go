@@ -12,9 +12,9 @@ import (
 	"charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/tracker"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/tracker"
 )
 
 // rejectGrace is how long a mis-keyed `r` stays recoverable. Nothing is written

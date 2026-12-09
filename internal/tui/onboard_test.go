@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
 )
 
 func TestWriteProfile(t *testing.T) {

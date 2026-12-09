@@ -12,8 +12,8 @@ import (
 
 	"charm.land/bubbletea/v2"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // msg reports the outcome of a keypress in the footer. It is feedback, not a

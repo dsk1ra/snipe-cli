@@ -13,12 +13,12 @@ import (
 	"strings"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/fill"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase3"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/fill"
+	"github.com/dsk1ra/snipe-cli/internal/cv/rank"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase3"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 	"github.com/dsk1ra/snipe-cli/internal/text"
 )
 
@@ -397,7 +397,7 @@ func (e *tailorEnv) offer(id string) (offer, error) {
 	if ev := state.NewCache().Eval(e.l.Evals(), row.ID); ev != nil {
 		o.Role, o.Score, o.Company = ev.Role, ev.Score, ev.Company
 	}
-	o.Reqs = cvselect.ExtractBlockBRequirements(string(rep))
+	o.Reqs = rank.ExtractBlockBRequirements(string(rep))
 	if len(o.Reqs) == 0 {
 		o.Reqs = []string{text.CleanJD(o.JD, 1500)}
 	}
