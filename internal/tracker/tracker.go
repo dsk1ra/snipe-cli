@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Canonical statuses (templates/states.yml). Anything else is an alias or junk.
+// Canonical statuses. Anything else is an alias or junk.
 const (
 	StatusEvaluated = "evaluated"
 	StatusApplied   = "applied"

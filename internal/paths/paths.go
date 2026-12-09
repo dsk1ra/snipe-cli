@@ -76,12 +76,6 @@ func (l Layout) CVLedger() string { return filepath.Join(l.StateDir(), "cv-ledge
 // looking at the state it claims to hold.
 func (l Layout) Lock() string { return filepath.Join(l.StateDir(), "runner.pid") }
 
-// CVBank is in the state directory rather than the cache despite being derived
-// from cv.md. Rebuilding it is six Opus calls, one per CV entry — cheap enough
-// to redo deliberately, expensive enough that it must not be swept up by a
-// "delete the caches" that is otherwise free.
-func (l Layout) CVBank() string { return filepath.Join(l.StateDir(), "cv-bank.json") }
-
 // Derived, and cheap enough to throw away.
 func (l Layout) CVIndex() string    { return filepath.Join(l.CacheDir(), "cv-index.json") }
 func (l Layout) JDIndex() string    { return filepath.Join(l.CacheDir(), "jd-index.json") }
