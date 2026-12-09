@@ -95,15 +95,18 @@ whole-JD cosine is a different scale from max-cosine-against-requirements, and
 measured −0.025. Only the real embedder may write the cache (`caching =
 _embed === embed`), or a test stub would poison production ranking.
 
-**There is no bullet-generation call.** `--writer verbatim` is the default: the
-selected bullets render as `cv.md` already words them, and projects render 2
+**There is no bullet-generation call.** The selected bullets render as `cv.md`
+already words them, and projects render 2
 bullets each rather than a prose paragraph. Deleting the 7B rewrite and adding
 those bullets measured **+0.157 differentiator coverage** (20-3, p<0.001),
 +0.061 ATS coverage, grounding to a flat 1.000 — 78% of what the 7B emitted was
 byte-identical to its source line anyway, and the 22% it changed is where the
 fabrication lived. Scaling the writer does not fix it: a 9B and the 30B both buy
 ~0.05 coverage and lose grounding in *every* offer they change (0-32, 0-11).
-`--writer model` survives as the benchmark control only. Full numbers and the
+The 7B rewrite lived on as `--writer model`, the Node harness's benchmark
+control, and went with the Node tree (`oracle/node-complete` has it). The Go
+pipeline has no `--writer` flag: `--writer adapt`, a 30B rewrite checked against
+the fact ledger, never met its gate and was removed in December. Full numbers and the
 two production bugs found on the way: `docs/ledgers/PHASE3-RETENTION-LEDGER.md`.
 
 **Skills are selected, not dumped** (`selectSkills` in `cv-writers.mjs`). The
@@ -258,9 +261,9 @@ do not.
 keeps a category past the sixth precisely when the posting named something inside
 it, so a blunt `slice(0, 6)` anywhere downstream cannot tell that category from
 filler and silently deletes a claimed skill. Two places did: `clampContent`,
-whose skill clamp now applies only to `--writer model` (it exists to contain a
+whose skill clamp was cut back to `--writer model` (it existed to contain a
 model that ignores its schema, and cv-writers is not a model), and LADDER steps 1
-and 2, which now leave skills untouched and pay for the overrun in project
+and 2, which were changed to leave skills untouched and pay for the overrun in project
 bullets instead. Both took MCP off an EPAM CV that asks for MCP four times.
 Because no offer needs a step past 2, `skill_coverage` is 1.000 **as shipped**,
 not merely as selected.
@@ -366,12 +369,13 @@ State lives in `batch/local-state.tsv`; logs in `batch/logs/{score,eval,pdf}-*.l
 
 ### Hardware
 
-RTX 3060 6 GB + 30 GB RAM. Phase 1 and 3 fit fully on GPU (`num_gpu 99`);
-the 30B MoE **auto-splits** GPU/RAM — do not force `num_gpu` on it. Start the
-server with q8_0 KV cache or 12k context will not fit:
+RTX 3060 6 GB + 30 GB RAM. Phase 1's 4B fits fully on GPU (`num_gpu 99` in its
+Modelfile). The two MoE models, `snipe-eval` (Phase 2) and `snipe-judge`
+(Phase 3), **auto-split** GPU/RAM — do not force `num_gpu` on either. Start the
+server with flash attention and a q8_0 KV cache or 12k context will not fit:
 
 ```bash
-OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
 Models are built once from the Modelfiles:
@@ -528,19 +532,20 @@ has grades.
    Greedy decoding is byte-identical for **Phase 2**: verified across 4 offers × 2
    runs, evals *and* report prose. At temp 0.1 that floor was 0.091 and individual
    offers swung up to 2.1 points between identical runs.
-   **Phase 3 under `--writer verbatim` — the production default — has a floor of
-   exactly 0.000.** 32-offer A/A run 2026-08-08 (`aa1`/`aa2`, fresh selection in
+   **Phase 3 under `--writer verbatim`, the production default then and the only
+   path now, had a floor of exactly 0.000.** 32-offer A/A run 2026-08-08 (`aa1`/`aa2`, fresh selection in
    both, no `SNIPE_SELECT_CACHE`): all 32 `cv-content.json` byte-identical, every
    metric 0.000 with CI [0.000, 0.000], across 191 real model calls. Verified
    against rule 6 rather than assumed — see `docs/ledgers/CV-ONE-PAGE-EXPERIMENTS.md` §1.
    Any nonzero delta is signal. Caveat: measured back-to-back on an idle machine
-   with warm models, so re-check if a result rests on <0.01 under GPU contention.
+   with warm models, and before the judge moved to `snipe-judge`, so re-check if a
+   result rests on <0.01 under GPU contention or on the new judge.
 
    **The floors below are for `--writer model` only.** Deleting the 7B tailor call
    deleted the nondeterminism with it — what remains is a short summary and a
    schema-constrained list of small integers, with far less room to diverge than a
-   page of rewritten bullets. `--writer model` survives as the benchmark control,
-   and there the 7B tailor call **is not byte-identical at temp 0** — GPU
+   page of rewritten bullets. `--writer model` was the Node harness's benchmark
+   control, and there the 7B tailor call **is not byte-identical at temp 0** — GPU
    batch/split variation flips a token regardless of temperature.
    `PHASE3-EXPERIMENT-LEDGER.md` measured this directly (24-offer A/A: 12.5% of
    offers vary; `grounding` ±0.020, `example_copy_pct` ±0.042, `mean_bullets`

@@ -127,9 +127,8 @@ never run in production:
 |---|---|
 | `internal/pipeline/phase1`, the pre-score | `snipe-screen` |
 | `internal/pipeline/extract` (`extract.go`, `cvstack.go`) | `snipe-screen` |
-| `internal/cv/ledger` (`build.go`, `framings.go`) | `snipe-eval` |
+| `internal/cv/ledger` (`build.go`) | `snipe-eval` |
 | `internal/cv/suggest` | `snipe-eval` |
-| `internal/adapt`, `--writer adapt` | `snipe-eval` |
 
 Before upgrading, either declare their schemas alphabetically too, which
 keeps today's behaviour, or upgrade and re-check each of them (`gate labels`
