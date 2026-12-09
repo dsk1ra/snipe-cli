@@ -7,7 +7,6 @@ System-layer template files used by the binary and the modes. Put user customiza
 | File | Used By | Purpose |
 |------|---------|---------|
 | `cv-template.tex` | `internal/cv/fill`, `internal/cv/pdf` | LaTeX template (Jake's Resume) for ATS-optimized CV PDFs |
-| `portals.example.yml` | Onboarding | Example portal scanner configuration (copy to `portals.yml` to activate) |
 
 ### cv-template.tex
 
@@ -38,9 +37,3 @@ arithmetic.
 **Customization:** edit this file for spacing or section order; a token name must
 never appear in a comment, because the filler is a blind whole-template
 replace (`strings.NewReplacer`) and will substitute into one.
-
-### portals.example.yml
-
-Pre-configured portal scanner with 45+ tracked companies and search queries. Contains title filters, company career page URLs, Greenhouse API endpoints, and WebSearch queries.
-
-**To activate:** Copy to project root as `portals.yml` and customize `title_filter.positive` keywords for your target roles. Add or remove companies as needed.

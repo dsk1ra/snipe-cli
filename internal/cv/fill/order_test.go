@@ -98,7 +98,7 @@ func TestSectionOrderOnTheRealDocuments(t *testing.T) {
 	if err != nil {
 		t.Skip("no template in this checkout")
 	}
-	cv, err := os.ReadFile("../../../cv.md")
+	cv, err := os.ReadFile("../../../config/cv.md")
 	if err != nil {
 		t.Skip("no cv.md in this checkout")
 	}

@@ -50,3 +50,16 @@ func TestWriteProfile(t *testing.T) {
 		}
 	}
 }
+
+// A data home apart from the checkout (SNIPE_HOME) starts with no config/, and
+// cv.md is written into it.
+func TestWriteProfileIntoAnEmptyHome(t *testing.T) {
+	l := paths.Layout{Home: t.TempDir(), Code: t.TempDir()}
+	p := Profile{First: "Alice", Last: "Bob", Phone: "+441234567890", Email: "alice@example.com", LinkedIn: "linkedin.com/in/ab"}
+	if err := WriteProfile(l, p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(l.CV()); err != nil {
+		t.Fatal(err)
+	}
+}

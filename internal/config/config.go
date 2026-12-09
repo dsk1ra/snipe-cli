@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -141,6 +142,9 @@ func (a *archetype) UnmarshalYAML(b []byte) error {
 func Load(l paths.Layout) (*Config, error) {
 	raw, err := os.ReadFile(l.CV())
 	if err != nil {
+		if _, old := os.Stat(filepath.Join(l.Home, "cv.md")); old == nil {
+			return nil, fmt.Errorf("cv.md now lives in config/: run snipe doctor for the moves")
+		}
 		return nil, fmt.Errorf("cv.md is required: %w", err)
 	}
 	if strings.TrimSpace(string(raw)) == "" {

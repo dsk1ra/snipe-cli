@@ -90,8 +90,8 @@ func (l Layout) Logs() string       { return filepath.Join(l.Batch(), "logs") }
 func (l Layout) Errors() string     { return filepath.Join(l.Batch(), "errors") }
 func (l Layout) JDs() string        { return filepath.Join(l.Batch(), "jds") }
 func (l Layout) Work() string       { return filepath.Join(l.Batch(), "work") }
-func (l Layout) CV() string         { return filepath.Join(l.Home, "cv.md") }
-func (l Layout) Digest() string     { return filepath.Join(l.Home, "article-digest.md") }
+func (l Layout) CV() string         { return filepath.Join(l.Home, "config", "cv.md") }
+func (l Layout) Digest() string     { return filepath.Join(l.Home, "config", "article-digest.md") }
 func (l Layout) ProfileYML() string { return filepath.Join(l.Home, "config", "profile.yml") }
 func (l Layout) ProfileMD() string  { return filepath.Join(l.Home, "config", "profile.md") }
 func (l Layout) SkillsYML() string  { return filepath.Join(l.Home, "config", "skills.yml") }
@@ -128,7 +128,7 @@ func (l Layout) Tracker() string {
 // Portals is the scanner's config. It lives with the data, not the code: it is
 // the user's list of companies and boards, edited far more often than the
 // prompts beside it.
-func (l Layout) Portals() string { return filepath.Join(l.Home, "portals.yml") }
+func (l Layout) Portals() string { return filepath.Join(l.Home, "config", "portals.yml") }
 
 // Prompts and templates live with the code, never with the data.
 func (l Layout) Prompt(name string) string   { return filepath.Join(l.Code, "prompts", name) }

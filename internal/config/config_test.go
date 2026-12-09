@@ -23,7 +23,7 @@ func TestGoalsFallBackPerField(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("cv.md", "# CV\n\nSome experience.\n")
+	write("config/cv.md", "# CV\n\nSome experience.\n")
 	write("config/profile.yml", "goals:\n  daily_scans: 15\n")
 
 	c, err := Load(paths.Layout{Home: dir, Code: dir})
@@ -54,9 +54,10 @@ func TestGoalsFallBackPerField(t *testing.T) {
 func TestCVRawIsCvMdAlone(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"cv.md":             "# CV\n\nSome experience.\n",
-		"article-digest.md": "- a retrieval-only fact that must never be rendered on a CV\n",
+		"config/cv.md":             "# CV\n\nSome experience.\n",
+		"config/article-digest.md": "- a retrieval-only fact that must never be rendered on a CV\n",
 	} {
+		os.MkdirAll(filepath.Join(dir, "config"), 0o755)
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -78,7 +79,7 @@ func TestCVRawIsCvMdAlone(t *testing.T) {
 func TestNorthStarFollowsFitTier(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"cv.md": "# CV\n",
+		"config/cv.md": "# CV\n",
 		"config/profile.yml": `target_roles:
   archetypes:
     - name: "Backend"

@@ -41,6 +41,10 @@ import (
 func cmdTUI() error {
 	l := layout()
 	// No cv.md is a fresh install: ask who the CV is for before anything else.
+	// One still at the root predates config/, and the form would start a second.
+	if _, err := os.Stat(filepath.Join(l.Home, "cv.md")); err == nil {
+		return errors.New("cv.md now lives in config/: run snipe doctor for the moves")
+	}
 	if _, err := os.Stat(l.CV()); errors.Is(err, os.ErrNotExist) {
 		ok, err := tui.Onboard(l)
 		if err != nil || !ok {
@@ -333,15 +337,29 @@ func cmdDoctor() error {
 		}
 		fmt.Printf("  ok       %-28s\n", what)
 	}
-	check(l.CV(), "cv.md", true)
+	check(l.CV(), "config/cv.md", true)
 	// config/profile.md is a hard runtime dependency of Phases 1 and 2, not a
 	// nicety: both read it at call time.
 	check(l.ProfileMD(), "config/profile.md", true)
 	check(l.ProfileYML(), "config/profile.yml", true)
-	check(l.Prompt("ollama-score-prompt.md"), "prompts/", true)
+	check(l.Prompt("p1-score.md"), "prompts/", true)
 	check(l.Template("cv-template.tex"), "templates/", true)
 	check(l.Input(), "batch/state/batch-input.tsv", false)
 	check(l.State(), "batch/state/local-state.tsv", false)
+
+	// cv.md, article-digest.md and portals.yml lived at the root, and the Phase 1
+	// prompt had another name. A file left at its old path is never read.
+	for _, m := range [][2]string{
+		{filepath.Join(l.Home, "cv.md"), l.CV()},
+		{filepath.Join(l.Home, "article-digest.md"), l.Digest()},
+		{filepath.Join(l.Home, "portals.yml"), l.Portals()},
+		{l.Prompt("ollama-score-prompt.local.md"), l.Prompt("p1-score.local.md")},
+	} {
+		if _, err := os.Stat(m[0]); err == nil {
+			problems++
+			fmt.Printf("  OLD PATH mv %s %s\n", m[0], m[1])
+		}
+	}
 
 	// The user layer, checked for content rather than existence — cv-sync-check.mjs's
 	// live half. Its other two checks (hardcoded metrics in modes/_shared.md,

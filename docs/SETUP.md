@@ -53,11 +53,11 @@ copy it, then fill in your own details:
 
 | Your file | Copy from | What it holds |
 |-----------|-----------|---------------|
-| `cv.md` | `examples/cv-example.md` | your CV in markdown |
-| `article-digest.md` | `examples/article-digest-example.md` | proof points the pipeline pulls from (optional) |
+| `config/cv.md` | `config/cv.example.md` | your CV in markdown |
+| `config/article-digest.md` | `config/article-digest.example.md` | proof points the pipeline pulls from (optional) |
 | `config/profile.yml` | `config/profile.example.yml` | name, target roles, comp targets, thresholds |
 | `config/profile.md` | `config/profile.template.md` | archetypes, narrative, location policy (read at runtime by the scorer and evaluator) |
-| `portals.yml` | `templates/portals.example.yml` | companies for the zero-token scanner |
+| `config/portals.yml` | `config/portals.example.yml` | companies for the zero-token scanner |
 | `.env` | `.env.example` | API keys (only needed for Apify-backed scans) |
 
 With no `cv.md`, the first `./snipe` asks for your name, phone, email and
@@ -67,10 +67,10 @@ PDFs are then saved as `<First>-<Surname>-CV.pdf`. Fill in the cv.md sections
 yourself, or skip the form and copy the example instead:
 
 ```bash
-cp examples/cv-example.md cv.md
+cp config/cv.example.md config/cv.md
 cp config/profile.example.yml config/profile.yml
 cp config/profile.template.md config/profile.md
-cp templates/portals.example.yml portals.yml
+cp config/portals.example.yml config/portals.yml
 cp .env.example .env            # optional; only for Apify scans
 ```
 
