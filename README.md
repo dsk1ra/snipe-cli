@@ -52,7 +52,7 @@ data throughout.</sub>
 |-------|-------|--------|
 | 1 · pre-score | `snipe-screen` (Qwen3 4B) | `batch/scores/<id>.json` |
 | 2 · evaluate | `snipe-eval` (Qwen3 30B-A3B) | `reports/<NNN>-<slug>-<date>.md` |
-| 3 · tailor CV | `snipe-embed` picks cv.md's own lines | `output/<date>_<slug>_<NNN>/` (PDF) |
+| 3 · tailor CV | `snipe-embed` picks cv.md's own lines, `snipe-judge` (Gemma 4 26B-A4B) reranks them | `output/<date>_<slug>_<NNN>/` (PDF) |
 
 `snipe-embed` (Qwen3 Embedding 0.6B) does the evidence matching in Phase 2 and
 the bullet selection in Phase 3. Scores run 0–5. Below 3.0 the verdict is Skip, and an Apply
@@ -61,7 +61,7 @@ recommendation.
 
 Phase 3 writes no bullets of its own. They reach the page worded as `cv.md` words
 them, ranked by embedding against the posting's requirements and reranked by
-`snipe-eval`; deleting that rewrite call measured better than keeping it, and
+`snipe-judge`; deleting that rewrite call measured better than keeping it, and
 better than swapping in a larger model. The skills block ships the categories a
 posting actually named rather than the whole taxonomy, and a density ladder
 tightens the layout until the PDF fits one page.
@@ -92,16 +92,19 @@ providers (LinkedIn, Indeed, Glassdoor); without a key those sit out and
 everything else, the whole pipeline included, runs as normal. The key is read
 into the environment at startup and sent as a bearer token, never in a URL.
 
-Build the three models once, then start the server with a q8_0 KV cache or the
+Build the four models once, then start the server with a q8_0 KV cache or the
 30B's context will not fit:
 
 ```bash
 ollama pull qwen3:4b-instruct-2507-q8_0
 ollama pull qwen3:30b-a3b-instruct-2507-q4_K_M
 ollama pull qwen3-embedding:0.6b-q8_0
+curl -L --create-dirs -o ~/models/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf \
+  https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
 
 ollama create snipe-screen -f prompts/Modelfile.snipe-screen
 ollama create snipe-eval   -f prompts/Modelfile.snipe-eval
+ollama create snipe-judge  -f prompts/Modelfile.snipe-judge
 ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 
 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve

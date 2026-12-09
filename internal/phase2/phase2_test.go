@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/dsk1ra/snipe-cli/internal/embed"
 	"github.com/dsk1ra/snipe-cli/internal/fit"
+	"github.com/dsk1ra/snipe-cli/internal/ollama"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
 	"github.com/dsk1ra/snipe-cli/internal/state"
 )
@@ -131,4 +133,33 @@ func TestVerifyTypedKeepsOnlyQuotedTerms(t *testing.T) {
 	if reqs[3].Typed {
 		t.Errorf("a kind outside the list is untyped: %+v", reqs[3])
 	}
+}
+
+// Ollama re-sorts Phase 2's schemas before the model sees them (see
+// ollama.Schema), so the order declared here is the order generated only while
+// it is alphabetical. A field added out of order would run differently on a
+// backend that keeps the order sent.
+func TestSchemasListPropertiesAlphabetically(t *testing.T) {
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		s, ok := v.(ollama.Schema)
+		if !ok {
+			return
+		}
+		for _, f := range s {
+			if p, ok := f.Value.(ollama.Schema); ok && f.Key == "properties" {
+				keys := make([]string, len(p))
+				for i, x := range p {
+					keys[i] = x.Key
+				}
+				if !slices.IsSorted(keys) {
+					t.Errorf("%s: properties not alphabetical: %v", path, keys)
+				}
+			}
+			walk(path+"."+f.Key, f.Value)
+		}
+	}
+	walk("stage1", stage1Schema())
+	walk("stage2", stage2Schema())
+	walk("stage3", stage3Schema([]string{"Backend"}))
 }

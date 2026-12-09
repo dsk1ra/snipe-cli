@@ -68,6 +68,37 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Phase 2's three schemas list their properties alphabetically. Ollama
+  0.31.1 sorts a schema's keys before the model sees it, for every model on
+  its llama-server chat path (`snipe-eval` included; v0.40.21 still does), so
+  this is the order Phase 2 has always generated in. It is also the better
+  one: on the 18 rated offers through a llama-server that keeps the order
+  sent, the code's old order put 61 of 83 pairs right and alphabetical 70.
+  Most of that is stage 2 writing its note before it picks a CV line.
+  Nothing changes through Ollama. A backend that keeps the order, or an
+  Ollama release that stops sorting, now gets the measured order instead of
+  the old one, and a test keeps new fields in place. See
+  `docs/INFERENCE-EXPERIMENTS.md`.
+- Phase 3 reranks bullets with `snipe-judge`, Gemma 4 26B-A4B
+  (`prompts/Modelfile.snipe-judge`), in place of `snipe-eval`. On the judge
+  gate, cold, judge alone went from 0.713 to 0.853 and the blend from 0.811 to
+  0.865, with 11 of 12 postings higher. On 16 tailored pages it changed 13.6
+  lines a page. Must-have evidence went from 0.841 to 0.854 under gemma3:4b
+  and from 0.572 to 0.610 under granite3.3:8b, and 3 pages leave one more job
+  with a single bullet. Ollama 0.31.1 drops the schema for Gemma 4 unless the
+  call sends `think: false`, so the judge does. `snipe run` checks for the
+  model before the first offer, and the p3.select cache key carries the
+  judge's name, so selections made by the old judge are redone. Ollama swaps
+  the two models once a batch. Download the GGUF named in the Modelfile, then
+  `ollama create snipe-judge -f prompts/Modelfile.snipe-judge`.
+- `snipe-eval` runs with `num_thread 4` and `num_batch 2048`. Generation reads
+  the model's experts from RAM and is bound by memory bandwidth, so 4 threads
+  beat Ollama's 8: 22.9 to 26.5 tok/s with byte-identical output. The larger
+  batch doubles prefill, 27 to 13 s per offer. Benchmarked on the three Phase 2
+  calls of one offer, both together are estimated at about 120 s against 150 s.
+  The batch size changes output at rounding level; the judge gate moved 0.824
+  to 0.818, inside its 0.03 noise. Rebuild with
+  `ollama create snipe-eval -f prompts/Modelfile.snipe-eval`.
 - Numbers in bullets print in regular weight. `latex.Bold` bolded every
   metric it matched (99.97%, 8 minutes, 250M+), and the page read as a wall of
   bold; it is gone, and bullet text is only escaped.
@@ -172,6 +203,11 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Fixed
 
+- A failed Phase 2 call could break `batch/state/local-state.tsv`. The error
+  column quotes the model's reply, and a reply with newlines split its row, so
+  every later `snipe run` stopped on "want 10 columns, got 9" until the file
+  was fixed by hand. Tabs and newlines in a cell are now written as spaces.
+  Seen with Qwen3.6, whose stage 1 ran to its 1,800-token cap on one offer.
 - A project whose meta line has no badge (`Java 21, Kafka | 2025`) printed
   without its tech list and period: the parser wanted a bold badge first.
   cv.md dropped two badges on 2026-12-03.

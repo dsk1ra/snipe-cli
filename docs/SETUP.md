@@ -24,15 +24,18 @@ without it:
 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
-Pull the bases, then build the three `snipe-*` models:
+Pull the bases, download the judge's GGUF, then build the four `snipe-*` models:
 
 ```bash
 ollama pull qwen3:4b-instruct-2507-q8_0
 ollama pull qwen3:30b-a3b-instruct-2507-q4_K_M
 ollama pull qwen3-embedding:0.6b-q8_0
+curl -L --create-dirs -o ~/models/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf \
+  https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
 
 ollama create snipe-screen -f prompts/Modelfile.snipe-screen
 ollama create snipe-eval   -f prompts/Modelfile.snipe-eval
+ollama create snipe-judge  -f prompts/Modelfile.snipe-judge
 ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 ```
 
@@ -40,6 +43,7 @@ ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 |-------|------|------|
 | `snipe-screen` | Phase 1 cheap pre-score | Qwen3 4B q8_0 |
 | `snipe-eval` | Phase 2 deep evaluation | Qwen3 30B-A3B Q4_K_M |
+| `snipe-judge` | Phase 3 bullet rerank | Gemma 4 26B-A4B UD-Q4_K_M |
 | `snipe-embed` | Evidence match + bullet selection | Qwen3 Embedding 0.6B q8_0 |
 
 ## Personalize
