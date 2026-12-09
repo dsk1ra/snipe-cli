@@ -8,7 +8,7 @@
 # num_thread 4: generation reads the experts from RAM and is bandwidth-bound,
 # so threads past 4 only contend (8 → 4: 22.9 → 26.5 tok/s, same output).
 # num_batch 2048: prefill 400 → 810 tok/s; output differs at rounding level.
-# Measured 2026-12-04, see docs/INFERENCE-EXPERIMENTS.md.
+# Measured 2026-12-04, see docs/ledgers/INFERENCE-EXPERIMENTS.md.
 #
 # Build:  ollama create snipe-eval -f prompts/Modelfile.snipe-eval
 FROM qwen3:30b-a3b-instruct-2507-q4_K_M

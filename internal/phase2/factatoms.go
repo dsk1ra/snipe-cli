@@ -8,7 +8,7 @@ import (
 )
 
 // FactAtoms replaces each CV bullet atom with one atom per ledger fact of that
-// bullet (PRD §5.2, stage 2 over the ledger). A fact is a shorter unit than a
+// bullet, for stage 2 over the ledger. A fact is a shorter unit than a
 // bullet, so a requirement matches the clause that answers it instead of a long
 // line it shares one word with, and the fact stays tied to its entry through the
 // entry prefix the bullet atom carried. Parent keeps the bullet's text.

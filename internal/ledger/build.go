@@ -143,8 +143,8 @@ func factNum(id string) int {
 
 // entityMap groups every entity the facts name by case-insensitive spelling.
 // The first spelling met is the canonical one. Postgres and PostgreSQL stay two
-// entries: deciding they are one entity is a judgement the review makes
-// (PRD §6.1), and a merge here that was wrong would be silent.
+// entries: deciding they are one entity is a judgement the review makes, and a
+// merge here that was wrong would be silent.
 func entityMap(es []Entry) map[string][]string {
 	canon := map[string]string{}
 	forms := map[string][]string{}

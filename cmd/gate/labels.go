@@ -31,7 +31,7 @@ import (
 //   - batch/state/{applied,skipped}.tsv. The user applied after seeing the score,
 //     so these favour whichever scorer was live. A guard, not a target.
 //   - Phase 2 as the reference for Phase 1, over every offer both scored. Phase 2
-//     has its own false gaps (batch/PHASE1-EXPERIMENT-LEDGER.md), so recall_good
+//     has its own false gaps (docs/ledgers/PHASE1-EXPERIMENT-LEDGER.md), so recall_good
 //     is the half to trust.
 func gateLabels(args []string) int {
 	var pos []string

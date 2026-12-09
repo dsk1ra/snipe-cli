@@ -1,4 +1,4 @@
-# batch/ — the 3-phase pipeline and its benchmarks
+# Measurements: the 3-phase pipeline and its benchmarks
 
 > **On the file names below.** This file is the authority for every measured
 > constant, and the passages explaining why a number is that number name the
@@ -11,8 +11,9 @@
 > checkout of the `oracle/node-complete` tag, and `git log --diff-filter=D --
 > batch/` finds the last version of each file.
 
-Rules for everything under `batch/`. The repo-wide data contract is in
-`docs/ARCHITECTURE.md` and still applies.
+Rules for the pipeline and everything under `batch/`. The repo-wide data
+contract is in `docs/ARCHITECTURE.md` and still applies. The ledgers with the
+evidence behind these numbers are in `docs/ledgers/`.
 
 ## The 3-phase pipeline (`internal/run`)
 
@@ -50,7 +51,7 @@ moved by one `cv_match` flip on one offer. **`north_star` is not judged** in
 Phase 2: it is the archetype's `fit` tier from `profile.yml` (primary 5,
 secondary 3, adjacent 2, unlisted 1), then capped. Stage 3's `archetype` is an
 enum of the profile's list for that reason. Numbers and the per-offer reading:
-`docs/REWORK-PLAN.md` §1.
+`docs/REWORK-PLAN.md` §1, in the `archive/plans-2026-12` tag.
 
 The location cap exists because `hard_stops` never reaches `final_decision`:
 Phase 2 printed the profile's "hybrid or on-site outside the commutable base"
@@ -103,7 +104,7 @@ byte-identical to its source line anyway, and the 22% it changed is where the
 fabrication lived. Scaling the writer does not fix it: a 9B and the 30B both buy
 ~0.05 coverage and lose grounding in *every* offer they change (0-32, 0-11).
 `--writer model` survives as the benchmark control only. Full numbers and the
-two production bugs found on the way: `docs/PHASE3-RETENTION-LEDGER.md`.
+two production bugs found on the way: `docs/ledgers/PHASE3-RETENTION-LEDGER.md`.
 
 **Skills are selected, not dumped** (`selectSkills` in `cv-writers.mjs`). The
 block used to ship 52 items — near enough the whole taxonomy, merely reordered —
@@ -118,7 +119,7 @@ could read and cost 4.4 rendered lines on a page whose entire evidence budget is
    counting them would promote whole categories on one match
 3. **floor** — `minItems` (3) in `cv.md`'s own order, so a block never shrinks to
    a mirror of the posting. Without it the CV reads as pandering and loses the
-   distinctive evidence, which is `docs/PHASE3-RETENTION-LEDGER.md` §1 all over
+   distinctive evidence, which is `docs/ledgers/PHASE3-RETENTION-LEDGER.md` §1 all over
 
 **The block prints the posting's spelling** when `config/skills.yml` approves
 it (`config/skills.example.yml` has the rules). An item the posting names only by
@@ -273,7 +274,7 @@ first suspect for that ATS dip.
 That ranking is then reranked by `snipe-judge`, which grades each bullet 0–3 for
 the posting and is blended in at `cos + 0.10 × grade` (+0.10 pair accuracy
 against the human gold set, holds under a disjoint exemplar pair — see
-`docs/PHASE3-RETRIEVAL-LEDGER.md`). It is few-shot from two hand-labelled
+`docs/ledgers/PHASE3-RETRIEVAL-LEDGER.md`). It is few-shot from two hand-labelled
 offers in `batch/judge-shots.json`; **0-shot it is worse than no rerank at
 all**, so a missing or unmatched exemplar file disables it rather than
 degrading it, as does any model failure. Still worth its 66 s: deleting it costs
@@ -288,7 +289,7 @@ or a 3, and demonstrations beat the system prompt's "use the full range": **30 o
 4191 gradings across 128 offers use the middle of the scale.** The retrieval
 ledger already priced binarisation at 0.03 pair accuracy, so the judge has been
 paying that all along. The fix is graded exemplars, not a prompt edit — see
-`docs/PHASE3-RETENTION-LEDGER.md` §4.10. Not attempted yet. Costs one 30B call, **measured 66 s**
+`docs/ledgers/PHASE3-RETENTION-LEDGER.md` §4.10. Not attempted yet. Costs one 30B call, **measured 66 s**
 — 80% of Phase 3's wall clock, and validated held-out on `goldset-2.md` at
 **+0.115 pair accuracy, 11 wins 0 losses, CI [0.074, 0.159]**. Alone it is worth
 nothing (0.801 vs cosine's 0.815); only the blend pays. Do not binarise the
@@ -325,7 +326,7 @@ vocabulary produced straight parroting. Giving it back is worth `ats_coverage`
 +0.029 (n=32, 21-3, CI [0.018, 0.041], p<0.001) and shape defects 0.844 → 0.063
 per summary, but **it reopens every fabrication path at once** — 8 of 32 offers
 invented a domain, a language or a figure the first time it landed, against 1 of
-32 JD-blind. `docs/PHASE3-GENERATION-LEDGER.md` §11 has the full account; the
+32 JD-blind. `docs/ledgers/PHASE3-GENERATION-LEDGER.md` §11 has the full account; the
 three things that hold it shut:
 
 1. **Rejection, not repair.** A draft that claims anything `cv.md` cannot support
@@ -477,7 +478,7 @@ offers and 24 on 7 of 32. Two traps — balance is meaningless under
 `--writer model`, where projects render as prose and `proj_bullets` is 0 by
 construction; and `mean_bullets` is **matched experience bullets only**
 (it is `grounding`'s denominator), so use `exp_bullets` + `proj_bullets` for
-anything about page size. `docs/PHASE3-GENERATION-LEDGER.md` §14.
+anything about page size. `docs/ledgers/PHASE3-GENERATION-LEDGER.md` §14.
 
 Coverage is measured **atom→output** (does this atom appear anywhere), the
 opposite direction from `shippedAtomIndices` — an atom split across two bullets
@@ -503,8 +504,10 @@ node batch/bench-tools/select-sweep.mjs check  --split test --spike 6
 own project siblings, project never made the cut, or more than `PROJ_BULLETS`
 differentiators inside one project, which no ranker or rewrite can recover.
 The fix differs per bucket, so read it before proposing one.
-**`docs/PHASE3-NEXT.md` holds the current attribution, the two candidate
-experiments, and the ideas already closed** — read it before re-opening any of them.
+**`docs/PHASE3-NEXT.md` in the `archive/plans-2026-12` tag holds the attribution
+as of August, the two candidate experiments, and the ideas already closed.** Read
+it before re-opening any of them:
+`git show archive/plans-2026-12:docs/PHASE3-NEXT.md`.
 
 `validate` is the load-bearing command: the simulator reproduces the funnel over
 cached cosines, and its deltas mean nothing until it reproduces the number a real
@@ -529,7 +532,7 @@ has grades.
    exactly 0.000.** 32-offer A/A run 2026-08-08 (`aa1`/`aa2`, fresh selection in
    both, no `SNIPE_SELECT_CACHE`): all 32 `cv-content.json` byte-identical, every
    metric 0.000 with CI [0.000, 0.000], across 191 real model calls. Verified
-   against rule 6 rather than assumed — see `docs/CV-ONE-PAGE-EXPERIMENTS.md` §1.
+   against rule 6 rather than assumed — see `docs/ledgers/CV-ONE-PAGE-EXPERIMENTS.md` §1.
    Any nonzero delta is signal. Caveat: measured back-to-back on an idle machine
    with warm models, so re-check if a result rests on <0.01 under GPU contention.
 
@@ -601,7 +604,7 @@ has grades.
    All eight generation metrics punish falsity, so the null CV is perfect on all
    of them and "lost the thing that makes me hireable" was invisible for the
    whole life of the harness. A suite that only measures one direction is not a
-   suite. See `docs/PHASE3-RETENTION-LEDGER.md` §1.
+   suite. See `docs/ledgers/PHASE3-RETENTION-LEDGER.md` §1.
 10. **Try deleting the model call before scaling it.** The 7B tailor was retyping
     78% of its input verbatim and fabricating in the rest; removing it beat it,
     and a 9B and the 30B both lost to *no writer at all*. Rendering — projects as

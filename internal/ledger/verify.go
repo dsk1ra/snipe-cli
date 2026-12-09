@@ -69,7 +69,7 @@ var Hedges = []string{"simulated", "supervised", "prototype", "basic", "working 
 // Tidy normalises what the model wrote into a fact. The first ledger build
 // marked 139 of 144 facts must_keep and listed "12,000 orders/second", "12,000"
 // and "k6" as separate figures, which would have made the preservation check
-// (PRD §6.4) run on nearly every fact and fail on spelling. So figures become
+// run on nearly every fact and fail on spelling. So figures become
 // the digit-bearing words of what the model listed, deduplicated, and must_keep
 // is code's call: a fact with a figure, or one saying a hedge or the entry's
 // qualifier. The reviewer can still toggle it for an outcome fact.

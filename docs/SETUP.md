@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - [Go](https://go.dev) 1.25+
-- [Ollama](https://ollama.com) with a GPU (see Hardware in `batch/CLAUDE.md`)
+- [Ollama](https://ollama.com) with a GPU (see Hardware in `docs/MEASUREMENTS.md`)
 - TeX Live with `pdflatex`, for the PDFs (packages in `docs/CUSTOMIZATION.md`)
 - ~23 GB free disk for the three models
 

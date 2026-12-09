@@ -2,8 +2,8 @@
 // and writes the ones the user accepts into config/skills.yml.
 //
 // Embeddings propose and the user decides. On the probe in docs/REWORK-PLAN.md
-// §4 no similarity threshold separates a real alias from a neighbouring tool,
-// so nothing here applies itself.
+// §4 (tag archive/plans-2026-12) no similarity threshold separates a real alias
+// from a neighbouring tool, so nothing here applies itself.
 package aliases
 
 import (

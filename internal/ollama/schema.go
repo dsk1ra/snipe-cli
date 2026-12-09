@@ -25,7 +25,7 @@ import (
 // and encodes it again, so the model writes the properties alphabetically
 // whatever order arrives. v0.40.21 still does. Models with a renderer, like
 // snipe-judge, keep the order sent. For Phase 2 the alphabetical order scored
-// better than the one it was written in (docs/INFERENCE-EXPERIMENTS.md), so
+// better than the one it was written in (docs/ledgers/INFERENCE-EXPERIMENTS.md), so
 // Phase 2 declares its schemas alphabetically and gets the same order on any
 // backend.
 type Schema []Field
