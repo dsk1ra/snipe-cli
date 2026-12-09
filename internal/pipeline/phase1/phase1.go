@@ -224,7 +224,7 @@ func (s *Scorer) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 }
 
 func (s *Scorer) call(ctx context.Context, id int, jd, url string) (modelReply, error) {
-	system, err := config.Prompt(s.L, "ollama-score-prompt.md")
+	system, err := config.Prompt(s.L, "p1-score.md")
 	if err != nil {
 		return modelReply{}, err
 	}

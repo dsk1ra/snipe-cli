@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -276,7 +275,7 @@ func gateATS(args []string) int {
 		atsExplain(os.Stdout, rows, 0.75)
 	}
 	if ceiling {
-		cv, err := os.ReadFile(filepath.Join(pos[0], "cv.md"))
+		cv, err := os.ReadFile(l.CV())
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 2

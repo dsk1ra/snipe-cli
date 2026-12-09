@@ -24,9 +24,9 @@ The archetype table in `config/profile.md` determines how offers are scored and 
 
 Also update the "Adaptive Framing" table to map YOUR specific projects to each archetype.
 
-## Portals (portals.yml)
+## Portals (config/portals.yml)
 
-Copy from `templates/portals.example.yml` and customize:
+Copy from `config/portals.example.yml` and customize:
 
 1. **title_filter.positive**: Keywords matching your target roles
 2. **title_filter.negative**: Tech stacks or domains to exclude

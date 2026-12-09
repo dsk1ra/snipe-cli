@@ -65,8 +65,8 @@ the page.
 ## Data contract
 
 **User layer — never auto-update, all personalization goes here:**
-`cv.md`, `config/profile.yml`, `config/profile.md`, `article-digest.md`,
-`portals.yml`, `data/*`, `reports/*`, `output/*`
+everything in `config/` but the examples (`cv.md`, `article-digest.md`,
+`portals.yml`, `profile.*`, `skills.yml`), `data/*`, `reports/*`, `output/*`
 
 **System layer — safe to edit as code:**
 `internal/*`, `cmd/*`, `prompts/*`, `templates/*`.
@@ -151,10 +151,10 @@ The orchestrator manages parallelism, state, retries, and resume.
 ## Data Flow
 
 ```
-cv.md                    →  Evaluation context
-article-digest.md        →  Proof points for matching
+config/cv.md             →  Evaluation context
+config/article-digest.md →  Proof points for matching
 config/profile.yml       →  Candidate identity
-portals.yml              →  Scanner configuration
+config/portals.yml       →  Scanner configuration
 data/registry.tsv        →  UK employers (250+ staff) and the ATS behind each careers page
 templates/cv-template.tex  → PDF generation template (Jake's Resume, pdflatex)
 ```

@@ -172,7 +172,7 @@ func TestOtherNumber(t *testing.T) {
 
 // The real cv.md, so the parse is exercised against the file that actually ships.
 func TestSelectSkillsAgainstTheRealCV(t *testing.T) {
-	b, err := os.ReadFile("../../../cv.md")
+	b, err := os.ReadFile("../../../config/cv.md")
 	if err != nil {
 		t.Skip(err)
 	}

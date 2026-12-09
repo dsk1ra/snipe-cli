@@ -82,9 +82,10 @@ in a normal run touches it.
 ```bash
 cp config/profile.example.yml config/profile.yml   # comp, location, scoring policy
 cp config/profile.template.md  config/profile.md   # archetypes + narrative
-cp templates/portals.example.yml portals.yml       # portals to scan (optional)
+cp config/portals.example.yml  config/portals.yml  # portals to scan (optional)
 cp .env.example .env                               # API keys (optional)
-# add your cv.md at the project root (article-digest.md too, if you have one)
+# write your CV as config/cv.md; config/cv.example.md shows the shape
+# config/article-digest.md is optional: facts for matching, never printed
 ```
 
 `.env` only matters for portal scanning. `APIFY_API_KEY` unlocks the Apify-backed
@@ -307,8 +308,8 @@ both user data that is never committed.
 Everything personal stays on your machine and is gitignored. Only the system
 layer — code, prompts, templates — is tracked:
 
-- **What you wrote** — `cv.md`, `article-digest.md`, `config/profile.*`,
-  `portals.yml`, `.env`
+- **What you wrote** — everything in `config/` but the examples (`cv.md`,
+  `article-digest.md`, `profile.*`, `portals.yml`, `skills.yml`), and `.env`
 - **What the pipeline produced** — `data/`, `reports/`, `output/`,
   and the working artifacts that are easy to overlook:
   `batch/jds/` (full text of every JD fetched), `batch/scores/`, `batch/evals/`,

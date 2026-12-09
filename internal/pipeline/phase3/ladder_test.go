@@ -74,7 +74,7 @@ func TestLadderProducesAOnePagePDF(t *testing.T) {
 		// used to be $HOME/projects/snipe, which only resolved on one machine.
 		repo, _ = filepath.Abs(filepath.Join("..", "..", ".."))
 	}
-	if _, err := os.Stat(filepath.Join(repo, "cv.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(repo, "config", "cv.md")); err != nil {
 		t.Skip("no CV checkout to render")
 	}
 	if _, err := exec.LookPath("pdflatex"); err != nil {

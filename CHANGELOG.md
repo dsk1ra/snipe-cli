@@ -73,6 +73,17 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- `cv.md`, `article-digest.md` and `portals.yml` live in `config/`, beside
+  the profile and `skills.yml`, and their examples moved there too:
+  `examples/` is gone and `templates/` holds only the LaTeX template.
+  `prompts/ollama-score-prompt.md` is now `prompts/p1-score.md`, named like the
+  other Phase 1 prompts. A file left at an old path is never read, and
+  `snipe doctor` lists each one with the `mv` that fixes it:
+
+  ```bash
+  mv cv.md article-digest.md portals.yml config/
+  mv prompts/ollama-score-prompt.local.md prompts/p1-score.local.md
+  ```
 - `docs/` holds the guides, with `batch/CLAUDE.md` moved to
   `docs/MEASUREMENTS.md`. The measurement ledgers, including the two that were
   in `batch/`, are in `docs/ledgers/`. Five finished or dropped planning docs

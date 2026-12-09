@@ -25,7 +25,7 @@ Worth knowing before you decide whether something counts as a vulnerability.
 
 **The traffic that does leave** belongs to portal scans: the job boards and ATS APIs you configure, and the Apify API when a provider is set up for it. All of it starts from `snipe scan`. Nothing opens a browser, and a posting URL is stored for tracking and never fetched.
 
-**Secrets live in `.env`** (`APIFY_API_KEY`), or as `api_key:` on an entry in `portals.yml`. Both are gitignored, as is the whole personal layer - `cv.md`, `config/profile.*`, `data/`, `reports/`, `output/`, `interview-prep/`. If you fork snipe, read `git status` before your first push.
+**Secrets live in `.env`** (`APIFY_API_KEY`), or as `api_key:` on an entry in `config/portals.yml`. Both are gitignored, as is the whole personal layer - `config/` (your `cv.md`, profile and portals), `data/`, `reports/`, `output/`, `interview-prep/`. If you fork snipe, read `git status` before your first push.
 
 **Job descriptions are untrusted input.** A posting is text somebody else wrote, and it goes straight into a model prompt. A crafted posting can try to steer the evaluation or plant something in the tailored CV, but it can only reach local files. Read what came out before you send it. It is advised to only use snipe with job descriptions you trust and spend reasonable time reviewing and adjusting the results by hand.
 
