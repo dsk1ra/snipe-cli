@@ -44,8 +44,9 @@ A change a user would notice gets a `CHANGELOG.md` entry under
    have been run (`go run ./cmd/gate <name> <home>`; the header of
    `cmd/gate/main.go` lists them and what each measures).
 2. Open the PR into `develop`. The body says what changed, why, and how it was
-   checked, with the commands and their results. CI cannot run while the
-   GitHub billing lock is on, so the local results are the evidence.
+   checked, with the commands and their results. CI runs `go test ./...` on
+   every PR. The gates need the cached JDs and a real cv.md, which are never
+   committed, so their results go in the body.
 3. The repo owner reviews and merges. Whoever opened the PR does not merge it.
 4. Merge with a merge commit, not squash or rebase, so the hashes the docs
    quote stay in `develop`'s history. Merged branches are deleted
