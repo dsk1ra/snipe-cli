@@ -238,13 +238,34 @@ func (s *Scorer) call(ctx context.Context, id int, jd, url string) (modelReply, 
 	}, "\n")
 
 	var reply modelReply
-	err = s.OL.Chat(ctx, ollama.Request{
+	err = chatOOMFallback(ctx, s.OL, ollama.Request{
 		Model: s.Model, System: system, User: user,
 		Schema:  scoreSchema(s.Cfg.ArchetypeEnum()),
 		Options: ollama.Options{Temperature: 0, NumCtx: 12288},
 		Timeout: s.Timeout, Label: "p1.score", ID: id,
 	}, &reply)
 	return reply, err
+}
+
+// fallbackGPULayers is what Phase 1 retries with when the screen model's
+// forced full offload (num_gpu 99 in its Modelfile) does not fit. With the
+// dGPU also driving both screens, the desktop can take ~1.2 GB and the 5.2 GB
+// model fails to load. 33 of Qwen3 4B's 37 layers is ~4.8 GB at ~37 tok/s
+// against ~60 on full GPU (measured 2026-12-08, RTX 3060 6 GB, num_ctx 12288).
+// ponytail: one fixed step down; a second, lower step if 33 ever OOMs too.
+const fallbackGPULayers = 33
+
+// chatOOMFallback makes the call, and on a GPU out-of-memory at model load
+// repeats it once with fewer layers on the GPU. The first request is the one
+// every earlier run sent, so nothing changes where the model fits.
+func chatOOMFallback(ctx context.Context, ol *ollama.Client, req ollama.Request, out any) error {
+	err := ol.Chat(ctx, req, out)
+	if err == nil || req.Options.NumGPU != 0 || !strings.Contains(err.Error(), "out of memory") {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "  #%d %s: GPU out of memory, retrying with %d layers on the GPU\n", req.ID, req.Label, fallbackGPULayers)
+	req.Options.NumGPU = fallbackGPULayers
+	return ol.Chat(ctx, req, out)
 }
 
 // validate computes the composite in code and applies the deterministic caps.
