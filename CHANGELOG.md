@@ -4,8 +4,22 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+snipe finds employers from public data, reranks CV bullets with a judge model of
+its own, and starts a fresh install with a first-run form. `cv.md`,
+`article-digest.md` and `portals.yml` moved to `config/`: an existing install
+needs the moves under Changed before its first run.
+
 ### Added
 
+- A first-run form. With no `config/cv.md`, `snipe` asks for first name,
+  surname, phone, email and LinkedIn before the TUI opens. Saving writes a
+  `cv.md` with that header and the four section headings the parser looks for,
+  and sets the `candidate:` block of `config/profile.yml`, copying
+  `profile.example.yml` first when there is none. An existing `cv.md` is never
+  overwritten. `snipe onboard` runs the same form against a temp home and
+  prints what it would write.
 - `location.max_office_days` in profile.yml caps the score of a posting that
   asks for more office days a week than that in a hybrid-only place from
   `search_locations`. Unset it is 4, so only a five-day week caps, as before.
@@ -73,6 +87,16 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- Phase 1 drops a posting that asks for more than 3 years before the model
+  call. It reads the smallest stated requirement ("5+ years", "at least four
+  years", "4-7 years"). The row gets the status `filtered`, with the quote in
+  its error, is never retried, and the TUI does not list it. On 603 cached JDs
+  it dropped 53, all checked by hand, including three that had scored 4.4 or
+  more.
+- Phase 3 saves the filled template as `<First>-<Surname>-CV.tex`, the stem of
+  the PDF beside it, where it wrote `source.tex`. A `/` or `\` in `full_name`
+  is read as a space, so a hand-edited name cannot write outside the offer's
+  folder.
 - `cv.md`, `article-digest.md` and `portals.yml` live in `config/`, beside
   the profile and `skills.yml`, and their examples moved there too:
   `examples/` is gone and `templates/` holds only the LaTeX template.
@@ -596,7 +620,10 @@ The one-page CV release.
 
 First tagged release. The three-phase local pipeline (pre-score, evaluate, tailor) driven from the snipe TUI, with portal scanning, the application tracker, PDF generation, the Phase 3 benchmark harness, and CI over the test suite and the JSDoc types.
 
-[Unreleased]: https://github.com/dsk1ra/snipe-cli/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/dsk1ra/snipe-cli/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/dsk1ra/snipe-cli/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/dsk1ra/snipe-cli/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/dsk1ra/snipe-cli/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/dsk1ra/snipe-cli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/dsk1ra/snipe-cli/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/dsk1ra/snipe-cli/compare/v0.2.0...v0.2.1
