@@ -9,6 +9,11 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 - `location.max_office_days` in profile.yml caps the score of a posting that
   asks for more office days a week than that in a hybrid-only place from
   `search_locations`. Unset it is 4, so only a five-day week caps, as before.
+- `go run ./cmd/gate block <home> [--since DATE]` measures the skills block
+  every finished CV would print now: items, rows, rows of one item, items the
+  posting does not name and items the rest of the page does not prove. It fails
+  when a block has a fifth of its items unproven. The thresholds are calibrated
+  on blind judgements in `docs/SKILLS-BLOCK.md`.
 - `cv.pinned_bullets` in profile.yml: bullets that ship on every tailored CV
   and print first in their entry, matched as a substring of the bullet's text.
   The ranker scores by shared vocabulary, so the strongest UBWIS line (99.97%
@@ -68,6 +73,22 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Changed
 
+- The tailored skills block is ranked from what the page proves. Every cv.md
+  skill a shown bullet or tech line proves is a candidate: the ones the posting
+  names always print, then those a skills.yml concept covers, then the ones a
+  bullet proves, then tech-line-only ones, to 16 items in up to 5 rows in
+  cv.md's order, and no unnamed item wraps a row onto a second line. A posting's
+  approved spelling prints again ("RESTful APIs" for REST), which the page
+  filter had dropped. Skill suggestions are offered on the block that prints,
+  and an accepted one counts as an alias for its CV. The TUI's skills review
+  shows the block the CV prints, or before there is a CV the block ranked
+  against all of cv.md. Over 453 finished CVs the block holds 16.2 items against
+  11.8, thin blocks fell from 79% to 11%, rows of one item from 188 to 10, and
+  of the skills a posting names and the page proves it prints 99.9% against
+  90.1%, with no unproven item. Blind judges preferred it on 38 of 50 postings.
+  Through the full build on 16 offers it kept all 198 bullets. A row dropped for
+  holding one item gives its place to the next best item in a row that stayed. A
+  space and a hyphen now match each other in the page check ("zero-trust").
 - Phase 2's three schemas list their properties alphabetically. Ollama
   0.31.1 sorts a schema's keys before the model sees it, for every model on
   its llama-server chat path (`snipe-eval` included; v0.40.21 still does), so
@@ -116,7 +137,8 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   row even when the pick missed it. The block keeps at most 4 rows, Languages
   first, and drops the rows naming the fewest posting terms. On the 5 newest
   CVs, 44 of 116 printed keywords appeared nowhere else on their page; after the
-  change 0 of 66 do.
+  change 0 of 66 do. When there is a posting, the ranked block above has since
+  replaced the picks, the back-fill and the 4-row cap; the page check stays.
 - A mid-level posting now scores below the CV threshold. A title with II, III,
   IV, Mid-Level, Intermediate or IC3 and up, or 3+ years required, caps cv
   match at 3 and north star at 4, as Senior does. DRW's Developer Experience

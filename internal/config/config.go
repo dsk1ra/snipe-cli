@@ -46,6 +46,11 @@ type Config struct {
 	// keyed by the item lowercased. The tailored CV prints whichever spelling the
 	// posting uses. Nil when the file is absent.
 	Aliases map[string][]string
+	// Concepts are config/skills.yml's one-hop links from a word a posting uses
+	// for a practice ("NoSQL", "well-tested") to the cv.md skill items that are
+	// that practice. Unlike an alias, the concept never reaches the page: the
+	// items print in cv.md's spelling. Keyed as written. Nil when absent.
+	Concepts map[string][]string
 }
 
 // Goals are the targets the queue's side panel measures the day against.
@@ -194,7 +199,8 @@ func Load(l paths.Layout) (*Config, error) {
 	}
 
 	var skills struct {
-		Aliases map[string][]string `yaml:"aliases"`
+		Aliases  map[string][]string `yaml:"aliases"`
+		Concepts map[string][]string `yaml:"concepts"`
 	}
 	if b, err := os.ReadFile(l.SkillsYML()); err == nil {
 		// Unlike profile.yml a broken skills.yml is reported, not ignored: the
@@ -210,6 +216,7 @@ func Load(l paths.Layout) (*Config, error) {
 			key := strings.ToLower(strings.TrimSpace(item))
 			c.Aliases[key] = append(c.Aliases[key], forms...)
 		}
+		c.Concepts = skills.Concepts
 	}
 	return c, nil
 }

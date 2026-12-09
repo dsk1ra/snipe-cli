@@ -68,7 +68,9 @@ type Target struct {
 
 // Targets lists the bullets and skill items the content would print, in page
 // order. The ids are positional, so the same content always numbers the same.
-func Targets(c fill.Content) []Target {
+// skills is the block the page prints (phase3.PrintedSkills); nil falls back to
+// the selector's picks.
+func Targets(c fill.Content, skills []fill.SkillRow) []Target {
 	var out []Target
 	add := func(kind, prefix, where, s string) {
 		n := 0
@@ -91,7 +93,10 @@ func Targets(c fill.Content) []Target {
 			}
 		}
 	}
-	for _, r := range c.SkillRows() {
+	if skills == nil {
+		skills = c.SkillRows()
+	}
+	for _, r := range skills {
 		for _, it := range fill.SkillItems(r.Items) {
 			add(Skill, "K", r.Category, it)
 		}
@@ -105,6 +110,7 @@ type Input struct {
 	CVText  string
 	JD      string
 	System  string // prompts/p3-suggest.md
+	Skills  []fill.SkillRow
 }
 
 type proposal struct {
@@ -139,7 +145,7 @@ func schema() ollama.Schema {
 
 // Generate asks the model for rewordings and returns the ones that pass Vet.
 func Generate(ctx context.Context, ol *ollama.Client, id int, in Input) ([]Item, error) {
-	targets := Targets(in.Content)
+	targets := Targets(in.Content, in.Skills)
 	if len(targets) == 0 {
 		return nil, errors.New("the tailored CV has no bullets or skills to review")
 	}

@@ -499,6 +499,7 @@ func (e *tailorEnv) arm(adapted bool) Arm {
 			Template: e.tpl, CV: fill.ParseCV(e.cfg.CVRaw), Content: content,
 			Candidate: e.cfg.Candidate, CVText: e.cfg.CVRaw, JDText: o.JD,
 			TargetRole: o.Role, OutPath: pdf, Approved: approved,
+			Aliases: e.cfg.Aliases, Concepts: e.cfg.Concepts,
 		})
 		if err != nil {
 			return armOut{}, err

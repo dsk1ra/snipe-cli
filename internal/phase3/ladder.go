@@ -126,11 +126,52 @@ type Params struct {
 	// Grounding drops any item cv.md cannot vouch for, which would otherwise take
 	// every respelling out again.
 	Approved []string
+	// Aliases and Concepts are config/skills.yml's, which rank the skills block.
+	Aliases, Concepts map[string][]string
 }
 
 // Fill renders one rung. Exported because the gate drives it directly, without
 // a LaTeX installation.
 func Fill(p Params, s Step) string {
+	c, opt := p.at(s)
+	return fill.Render(p.Template, p.CV, c, p.Candidate, opt)
+}
+
+// Skills is the skills block Fill prints at step s, with the page text that
+// proves it.
+func Skills(p Params, s Step) ([]fill.SkillRow, []string) {
+	c, opt := p.at(s)
+	return fill.Skills(p.CV, c, opt)
+}
+
+// PrintedSkills is the skills block a finished CV prints, from the files the
+// run left behind: what the tailor screen, the suggestions and gate block show.
+func PrintedSkills(cfg *config.Config, c fill.Content, jd string) ([]fill.SkillRow, []string) {
+	return Skills(Params{
+		CV: fill.ParseCV(cfg.CVRaw), Content: c, CVText: cfg.CVRaw, JDText: jd,
+		Aliases: cfg.Aliases, Concepts: cfg.Concepts,
+	}, Ladder[0])
+}
+
+// PreviewSkills is the block a posting would get before any CV exists for it:
+// ranked against every bullet in cv.md, since no selection has been made. On
+// 131 finished CVs 66% of what it shows printed and it showed 66% of what
+// printed, against 39% and 57% for the selector's picks.
+func PreviewSkills(cfg *config.Config, jd string) []fill.SkillRow {
+	cv := fill.ParseCV(cfg.CVRaw)
+	var c fill.Content
+	for _, e := range cv.Exp {
+		c.Experience = append(c.Experience, fill.ContentExp{Company: e.Company, Role: e.Role, Bullets: e.Bullets})
+	}
+	var pp []fill.ProjectPick
+	for _, p := range cv.Projects {
+		pp = append(pp, fill.ProjectPick{Name: p.Name, Bullets: p.Bullets})
+	}
+	rows, _ := PrintedSkills(cfg, c.WithProjects(pp), jd)
+	return rows
+}
+
+func (p Params) at(s Step) (fill.Content, fill.Opts) {
 	c := p.Content
 	// Trimmed from the FULL project list every step, never cumulatively from the
 	// last step's output: the original loop reassigned the content in place, so
@@ -139,11 +180,11 @@ func Fill(p Params, s Step) string {
 	if picks, ok := c.ProjectPicks(); ok {
 		c = c.WithProjects(TrimProjects(picks, s.Projects, text.TokenSet(p.JDText)))
 	}
-	return fill.Render(p.Template, p.CV, c, p.Candidate, fill.Opts{
+	return c, fill.Opts{
 		MaxSkills: s.Skills, MaxBullets: s.Bullets, MaxProjBullets: s.ProjBullets,
 		TargetRole: p.TargetRole, CVText: p.CVText + "\n" + strings.Join(p.Approved, "\n"),
-		JDText: p.JDText,
-	})
+		JDText: p.JDText, Aliases: p.Aliases, Concepts: p.Concepts,
+	}
 }
 
 // Run walks the ladder until the PDF fits, and returns the rung that did.

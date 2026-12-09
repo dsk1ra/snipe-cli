@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/dsk1ra/snipe-cli/internal/cvselect"
 	"github.com/dsk1ra/snipe-cli/internal/latex"
@@ -20,7 +21,10 @@ type Opts struct {
 	MaxProjBullets int // per project
 	TargetRole     string
 	CVText         string // cv.md, for grounding curated skill items
-	JDText         string // the posting, for back-filling skills the page proves
+	JDText         string // the posting the skills block is ranked against
+	// Aliases and Concepts are config/skills.yml's (aliases keyed by the cv.md
+	// item lowercased). Nil leaves only cv.md's own spellings.
+	Aliases, Concepts map[string][]string
 }
 
 func clamp[T any](xs []T, n int) []T {
@@ -567,14 +571,14 @@ func reduceItem(item string, ok func(string) bool) (string, []string) {
 	return out, printed
 }
 
-// onPage reports whether any form of item is a whole word or phrase of evidence.
+// OnPage reports whether any form of item is a whole word or phrase of evidence.
 // RE2 has no lookaround, so the boundary is consumed: a non-alphanumeric (or the
 // edge) either side, and no "+" or "#" after, so "C" is not found in "C++" or
 // "C#" and "SQL" not in "PostgreSQL". A trailing "s" is tolerated, because
 // "code reviews" otherwise fails to prove "code review".
 // ponytail: a lowercase "go" in prose still proves Go; fix with a case-sensitive
 // match for short items if it shows up in real CVs.
-func onPage(item, evidence string) bool {
+func OnPage(item, evidence string) bool {
 	for _, f := range skillForms(item) {
 		if onPageForm(f, evidence) {
 			return true
@@ -583,49 +587,42 @@ func onPage(item, evidence string) bool {
 	return false
 }
 
+// onPageForm is OnPage for one form. A space and a hyphen are the same here:
+// "zero-trust" proves Zero Trust.
 func onPageForm(f, evidence string) bool {
-	re, err := regexp.Compile(`(?i)(?:^|[^a-z0-9])` + regexp.QuoteMeta(f) + `s?(?:$|[^a-z0-9+#])`)
+	q := strings.NewReplacer(" ", "[ -]+", "-", "[ -]+").Replace(regexp.QuoteMeta(f))
+	re, err := regexp.Compile(`(?i)(?:^|[^a-z0-9])` + q + `s?(?:$|[^a-z0-9+#])`)
 	return err == nil && re.MatchString(evidence)
 }
 
-// maxRowItems is phase3.SkillItems: back-fill stops filling a row at this many.
+// maxRowItems is phase3.SkillItems: no row prints more than this many.
 const maxRowItems = 7
 
-// EvidencedSkills keeps only the items the page itself proves, back-fills from
-// master (cv.md's rows) what the page proves and the posting names, puts
-// Languages first and caps the block at maxSkillRows (or maxRows when smaller
-// and positive).
+// rowChars is how many characters of a skills row fit on one line: in the
+// template's \small list, rows of 101 fitted and one of 106 wrapped.
+const rowChars = 101
+
+// EvidencedSkills keeps only the picks the page itself proves, puts Languages
+// first and caps the block at maxSkillRows (or maxRows when smaller and
+// positive). It is the block when there is no posting to rank by; with one,
+// rankSkills builds it.
 //
 // Across 5 CVs 44 of 116 printed keywords appeared nowhere else on the page:
 // Okta stayed after its bullet was dropped, and a "Testing & Ways of Working"
-// row was backed by no bullet at all. Filtering alone then shrank Spotify to 2
-// rows, since the posting-based picks were mostly unproven while the page proved
-// AWS, Terraform, Kafka and Okta, all in the posting; hence the back-fill. With
-// no jd there is nothing to name items by, so no back-fill and the cap cuts by
-// position.
-func EvidencedSkills(picks, master []SkillRow, evidence []string, jd string, maxRows int) []SkillRow {
+// row was backed by no bullet at all.
+func EvidencedSkills(picks []SkillRow, evidence []string, maxRows int) []SkillRow {
 	ev := strings.Join(evidence, "\n")
 	var kept []SkillRow
 	seen := map[string]bool{}
-	// ok builds the per-form test: proven on the page, not already printed, and
-	// (for back-fill) named in the posting.
-	ok := func(needJD bool) func(string) bool {
-		return func(f string) bool {
-			return !seen[skillKey(f)] && onPageForm(f, ev) && (!needJD || onPageForm(f, jd))
-		}
-	}
-	// add reduces one item and marks what it printed seen.
-	add := func(it string, needJD bool) string {
-		out, printed := reduceItem(it, ok(needJD))
-		for _, f := range printed {
-			seen[skillKey(f)] = true
-		}
-		return out
-	}
+	ok := func(f string) bool { return !seen[skillKey(f)] && onPageForm(f, ev) }
 	for _, r := range picks {
 		var items []string
 		for _, it := range splitItems(r.Items) {
-			if out := add(strings.TrimSpace(it), false); out != "" {
+			out, printed := reduceItem(strings.TrimSpace(it), ok)
+			for _, f := range printed {
+				seen[skillKey(f)] = true
+			}
+			if out != "" {
 				items = append(items, out)
 			}
 		}
@@ -633,46 +630,225 @@ func EvidencedSkills(picks, master []SkillRow, evidence []string, jd string, max
 			kept = append(kept, SkillRow{r.Category, strings.Join(items, ", ")})
 		}
 	}
-
-	if strings.TrimSpace(jd) != "" {
-		for _, m := range master {
-			at := slices.IndexFunc(kept, func(r SkillRow) bool { return r.Category == m.Category })
-			var items []string
-			if at >= 0 {
-				items = splitItems(kept[at].Items)
-			}
-			n := len(items)
-			for _, it := range splitItems(m.Items) {
-				if len(items) >= maxRowItems {
-					break
-				}
-				if out := add(strings.TrimSpace(it), true); out != "" {
-					items = append(items, out)
-				}
-			}
-			if len(items) == n {
-				continue
-			}
-			if at < 0 {
-				kept = append(kept, SkillRow{Category: m.Category})
-				at = len(kept) - 1
-			}
-			kept[at].Items = strings.Join(trimAll(items), ", ")
-		}
-	}
-
 	limit := maxSkillRows
 	if maxRows > 0 && maxRows < limit {
 		limit = maxRows
 	}
-	if len(kept) > limit && strings.TrimSpace(jd) != "" {
-		kept = dropWeakest(kept, jd, limit)
+	languagesFirst(kept)
+	return clamp(kept, limit)
+}
+
+// The ranked block's size. Blind judges called a proven block thin under 16
+// items, and stuffed by the items the posting does not name rather than by its
+// size: most blocks with 18 or more such items (docs/SKILLS-BLOCK.md). So it
+// fills to 16, and only items the posting names take it further.
+const (
+	skillTarget = 16
+	rankedRows  = 5
+)
+
+// rankSkills builds the block when there is a posting to rank by. Every cv.md
+// item a shown bullet or tech line proves is a candidate, scored by why it
+// belongs:
+//
+//	8  the posting names it, in cv.md's spelling or an approved alias
+//	4  a skills.yml concept the posting uses covers it
+//	2  a bullet proves it
+//	1  only a project's tech line does
+//
+// Named items always print, past every cap but the ladder's row cap; covered
+// ones print within the caps. The rest fill the block to skillTarget, best
+// first and in cv.md order on a tie, in at most rankedRows rows (or
+// opt.MaxSkills when smaller) of maxRowItems, and none may wrap its row onto a
+// second line: wrapped rows left one or two items alone on a line and cost
+// bullets in the refill. A row left with one item takes its next best, or goes unless the posting named that item, and
+// its place goes to the next best item in a row that stayed; Languages always
+// stays. Rows keep cv.md's order with Languages first, and inside a row the
+// named items lead, which judges preferred 31 to 6.
+//
+// An item the posting names only by an alias prints in the posting's spelling:
+// the page proves the cv.md item, and the alias is a spelling the person has
+// approved as the same skill. The selector's picks play no part: picked
+// blind to the page, they left 79% of blocks under 16 items once the page
+// filter took out what the page did not prove.
+func rankSkills(master []SkillRow, evidence []string, tech map[string]bool, opt Opts) []SkillRow {
+	jd := opt.JDText
+	ev := strings.Join(evidence, "\n")
+	var bl []string
+	for _, e := range evidence {
+		if !tech[e] {
+			bl = append(bl, e)
+		}
 	}
-	// Languages first, the rest in order.
-	slices.SortStableFunc(kept, func(a, b SkillRow) int {
+	bev := strings.Join(bl, "\n")
+	covered := map[string]bool{}
+	for c, its := range opt.Concepts {
+		if onPageForm(c, jd) || onPageForm(skillKey(c), jd) {
+			for _, it := range its {
+				covered[strings.ToLower(strings.TrimSpace(it))] = true
+			}
+		}
+	}
+
+	type cand struct {
+		row, score int
+		text       string
+		keys       []string
+	}
+	var cands []cand
+	for ri, r := range master {
+		for _, it := range splitItems(r.Items) {
+			it = strings.TrimSpace(it)
+			li := strings.ToLower(it)
+			own := skillForms(it)
+			// Aliases are keyed by the item or by one of its forms (skills.yml's
+			// "Resilience4j", an accepted respelling of "EKS"). One that shortens
+			// or lengthens its key ("Kafka" for "Apache Kafka") is a form the page
+			// can prove the item by. Any names the item when the posting uses it;
+			// only one keyed by the whole item may respell it, or "relational
+			// databases", RDS's alias, would print in place of all of AWS.
+			forms := slices.Clone(own)
+			spell, named := "", false
+			lookup := []string{li}
+			for _, f := range own {
+				if lf := strings.ToLower(f); lf != li {
+					lookup = append(lookup, lf)
+				}
+			}
+			for _, k := range lookup {
+				for _, a := range opt.Aliases[k] {
+					if la := strings.ToLower(a); strings.Contains(k, la) || strings.Contains(la, k) {
+						forms = append(forms, a)
+					}
+					if onPageForm(a, jd) {
+						named = true
+						if k == li && len(a) > len(spell) {
+							spell = a
+						}
+					}
+				}
+			}
+			var proof []string
+			bullet := false
+			for _, f := range forms {
+				if onPageForm(f, ev) {
+					proof = append(proof, f)
+					bullet = bullet || onPageForm(f, bev)
+				}
+			}
+			if len(proof) == 0 {
+				continue
+			}
+			ownNamed := slices.ContainsFunc(own, func(f string) bool { return onPageForm(f, jd) })
+			score := 1
+			switch {
+			case named || ownNamed:
+				score = 8
+			case covered[li] || slices.ContainsFunc(own, func(f string) bool { return covered[strings.ToLower(f)] }):
+				score = 4
+			case bullet:
+				score = 2
+			}
+			text := spell
+			if text == "" || ownNamed {
+				// What the page proves, reduced: "AWS (EKS)", or "Kafka" when
+				// only the alias is on the page.
+				text, _ = reduceItem(it, func(f string) bool { return slices.Contains(proof, f) })
+				if text == "" {
+					text = proof[0]
+				}
+			}
+			keys := []string{skillKey(text)}
+			for _, f := range forms {
+				keys = append(keys, skillKey(f))
+			}
+			cands = append(cands, cand{ri, score, text, keys})
+		}
+	}
+	slices.SortStableFunc(cands, func(a, b cand) int { return b.score - a.score })
+
+	limit := rankedRows
+	if opt.MaxSkills > 0 && opt.MaxSkills < limit {
+		limit = opt.MaxSkills
+	}
+	seen := map[string]bool{}
+	picked := map[int][]cand{}
+	total := 0
+	take := func(c cand) bool {
+		// Nothing may cut a skill the posting named for room (batch/CLAUDE.md):
+		// it may open a sixth row unless the ladder is cutting rows to fit.
+		free := c.score == 8
+		w := utf8.RuneCountInString(master[c.row].Category) + 2
+		for _, p := range picked[c.row] {
+			w += utf8.RuneCountInString(p.text) + 2
+		}
+		// An item the posting did not name may not wrap its row onto a new line.
+		wraps := (w-3)/rowChars < (w+utf8.RuneCountInString(c.text)-1)/rowChars && picked[c.row] != nil
+		if slices.ContainsFunc(c.keys, func(k string) bool { return seen[k] }) ||
+			((len(picked[c.row]) >= maxRowItems || wraps) && !free) ||
+			(picked[c.row] == nil && len(picked) >= limit && !(free && opt.MaxSkills == 0)) {
+			return false
+		}
+		picked[c.row] = append(picked[c.row], c)
+		for _, k := range c.keys {
+			seen[k] = true
+		}
+		total++
+		return true
+	}
+	for _, c := range cands {
+		if c.score < 4 && total >= skillTarget {
+			break
+		}
+		take(c)
+	}
+	dropped := map[int]bool{}
+	for ri := range master {
+		if len(picked[ri]) != 1 {
+			continue
+		}
+		for _, c := range cands {
+			if c.row == ri && take(c) {
+				break
+			}
+		}
+		if len(picked[ri]) == 1 && picked[ri][0].score < 8 && !langCatRe.MatchString(master[ri].Category) {
+			for _, k := range picked[ri][0].keys {
+				delete(seen, k)
+			}
+			delete(picked, ri)
+			dropped[ri] = true
+			total--
+		}
+	}
+	// A dropped row's items go to the rows that stayed, up to the target.
+	for _, c := range cands {
+		if total >= skillTarget {
+			break
+		}
+		if picked[c.row] != nil && !dropped[c.row] {
+			take(c)
+		}
+	}
+
+	var out []SkillRow
+	for ri, r := range master {
+		var names []string
+		for _, c := range picked[ri] {
+			names = append(names, c.text)
+		}
+		if len(names) > 0 {
+			out = append(out, SkillRow{r.Category, strings.Join(names, ", ")})
+		}
+	}
+	languagesFirst(out)
+	return out
+}
+
+func languagesFirst(rows []SkillRow) {
+	slices.SortStableFunc(rows, func(a, b SkillRow) int {
 		return b2i(langCatRe.MatchString(b.Category)) - b2i(langCatRe.MatchString(a.Category))
 	})
-	return clamp(kept, limit)
 }
 
 func b2i(b bool) int {
@@ -680,53 +856,6 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func trimAll(xs []string) []string {
-	for i := range xs {
-		xs[i] = strings.TrimSpace(xs[i])
-	}
-	return xs
-}
-
-// dropWeakest cuts rows down to limit by what the posting wants rather than by
-// position: the fewest posting-named items go first, then the fewest items, and
-// the later row on a tie. The HP CV lost a Security row that held its OAuth
-// match because it was fifth. Languages is never cut.
-func dropWeakest(rows []SkillRow, jd string, limit int) []SkillRow {
-	type scored struct {
-		pos, named, n int
-		lang          bool
-	}
-	sc := make([]scored, len(rows))
-	for i, r := range rows {
-		sc[i] = scored{pos: i, lang: langCatRe.MatchString(r.Category)}
-		for _, it := range splitItems(r.Items) {
-			sc[i].n++
-			if onPage(strings.TrimSpace(it), jd) {
-				sc[i].named++
-			}
-		}
-	}
-	slices.SortStableFunc(sc, func(a, b scored) int {
-		if a.lang != b.lang {
-			return b2i(b.lang) - b2i(a.lang)
-		}
-		if a.named != b.named {
-			return b.named - a.named
-		}
-		if a.n != b.n {
-			return b.n - a.n
-		}
-		return a.pos - b.pos
-	})
-	sc = sc[:limit]
-	slices.SortFunc(sc, func(a, b scored) int { return a.pos - b.pos })
-	out := make([]SkillRow, 0, limit)
-	for _, s := range sc {
-		out = append(out, rows[s.pos])
-	}
-	return out
 }
 
 func BuildSkills(rows []SkillRow) string {

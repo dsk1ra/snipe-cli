@@ -130,7 +130,7 @@ func adaptJob(extra ...phase2.Row) AdaptJob {
 	return AdaptJob{
 		ID: 1, Report: "007", Score: 4.5, JD: "A backend role.", Rows: rows,
 		Terms:   []adapt.Term{{Text: "PostgreSQL", Kind: adapt.KindTool}, {Text: "Kubernetes", Kind: adapt.KindTool}},
-		Content: VerbatimContent(judgeCV, judgeCV, "", 4, nil),
+		Content: VerbatimContent(judgeCV, judgeCV, "", 4, nil, nil),
 	}
 }
 

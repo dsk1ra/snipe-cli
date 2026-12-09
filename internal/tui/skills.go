@@ -17,6 +17,7 @@ import (
 
 	"github.com/dsk1ra/snipe-cli/internal/aliases"
 	"github.com/dsk1ra/snipe-cli/internal/config"
+	"github.com/dsk1ra/snipe-cli/internal/fill"
 	"github.com/dsk1ra/snipe-cli/internal/ollama"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
 	"github.com/dsk1ra/snipe-cli/internal/phase3"
@@ -36,6 +37,7 @@ type skillsReview struct {
 	title string
 	jd    string
 	cfg   *config.Config // cv.md and the aliases as of the last decision
+	cv    *fill.Content  // the finished CV's selection, nil before it is tailored
 
 	rows   []aliases.Suggestion
 	mine   int      // rows[:mine] are terms from this posting
@@ -96,8 +98,16 @@ func openSkills(l paths.Layout, info rowInfo) tea.Cmd {
 			}
 		}
 		rows := append(mine, rest...)
+		var cv *fill.Content
+		if dirs, _ := filepath.Glob(filepath.Join(l.Output(), "*_"+info.Report)); info.Report != "" && len(dirs) > 0 {
+			if body, err := os.ReadFile(filepath.Join(dirs[len(dirs)-1], "cv-content.json")); err == nil {
+				if c, err := fill.ParseContent(body); err == nil {
+					cv = &c
+				}
+			}
+		}
 		r := &skillsReview{
-			l: l, id: info.ID, title: info.Label, jd: string(jd), cfg: cfg,
+			l: l, id: info.ID, title: info.Label, jd: string(jd), cfg: cfg, cv: cv,
 			rows: rows, mine: len(mine),
 			pick: make([]int, len(rows)), state: make([]string, len(rows)),
 			jds: map[int]string{info.ID: string(jd)},
@@ -265,8 +275,14 @@ func snippet(text string, re *regexp.Regexp) string {
 }
 
 func (r *skillsReview) view(w, h int) string {
-	out := []string{styHeading.Render(truncate(r.title, w)), styDim.Render("skills block if tailored now")}
-	for _, c := range phase3.SelectSkills(r.cfg.CVRaw, r.jd, phase3.SkillCats, phase3.SkillItems, phase3.SkillFloor, r.cfg.Aliases) {
+	label, block := "skills block if tailored now", phase3.PreviewSkills(r.cfg, r.jd)
+	if r.cv != nil {
+		// A finished CV has a page to prove skills against: show what it prints.
+		label = "skills block the CV prints"
+		block, _ = phase3.PrintedSkills(r.cfg, *r.cv, r.jd)
+	}
+	out := []string{styHeading.Render(truncate(r.title, w)), styDim.Render(label)}
+	for _, c := range block {
 		out = append(out, truncate("  "+c.Category+": "+c.Items, w))
 	}
 	out = append(out, "")

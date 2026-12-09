@@ -19,6 +19,10 @@ type Content struct {
 	EducationModules []string        `json:"education_modules"`
 	Skills           json.RawMessage `json:"skills"`
 	SelectedSkills   []string        `json:"selected_skills"`
+
+	// respelled are ReplaceSkill's accepted {old, new} spellings. The ranked
+	// block ignores the picks, so it takes these as aliases for this CV.
+	respelled [][2]string
 }
 
 type ContentExp struct {
@@ -171,8 +175,8 @@ func (c Content) ReplaceBullet(old, new string) (Content, bool) {
 	return c, false
 }
 
-// ReplaceSkill swaps the first skill item equal to old for new. c is not
-// modified.
+// ReplaceSkill swaps the first skill item equal to old for new, and records the
+// respelling for the ranked block. c is not modified.
 func (c Content) ReplaceSkill(old, new string) (Content, bool) {
 	picks, ok := c.skills()
 	if !ok {
@@ -188,8 +192,12 @@ func (c Content) ReplaceSkill(old, new string) (Content, bool) {
 				return c, false
 			}
 			c.Skills = b
+			c.respelled = slices.Concat(c.respelled, [][2]string{{old, new}})
 			return c, true
 		}
 	}
-	return c, false
+	// The ranked block prints items the picks never held; the respelling still
+	// reaches it as an alias.
+	c.respelled = slices.Concat(c.respelled, [][2]string{{old, new}})
+	return c, true
 }
