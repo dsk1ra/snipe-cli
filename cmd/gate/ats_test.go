@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dsk1ra/snipe-cli/internal/atsjudge"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/cmd/gate/atsjudge"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
 )
 
 const atsReportText = `# Report

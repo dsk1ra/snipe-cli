@@ -12,11 +12,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/fill"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase3"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/suggest"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/fill"
+	"github.com/dsk1ra/snipe-cli/internal/cv/suggest"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase3"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // tailorScreen is behind a finished row's "tailor" action: the CV's text as it

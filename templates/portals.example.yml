@@ -399,7 +399,7 @@ search_queries:
 # scan_method: playwright (default), websearch, local_parser
 # For Greenhouse companies, add api: field for faster structured JSON access.
 #
-# Provider routing (internal/providers):
+# Provider routing (internal/source/providers):
 #   By default each entry is auto-detected from `careers_url` against the
 #   loaded providers in providers/*.mjs (local-parser, ashby, greenhouse, lever).
 #   local-parser runs first when parser.command + parser.script are set.
@@ -437,7 +437,7 @@ search_queries:
 #   enabled: true
 
 # ── Provider auto-detection ───────────────────────────────────────
-# Each provider registers itself in internal/providers and is tried in id order
+# Each provider registers itself in internal/source/providers and is tried in id order
 # provider's detect() in order. URL patterns recognized:
 #
 #   greenhouse      job-boards(.eu)?.greenhouse.io/<slug>  (or api: field)

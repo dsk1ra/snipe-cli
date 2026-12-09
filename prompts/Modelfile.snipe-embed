@@ -1,6 +1,6 @@
 # snipe-embed — embedding model for the evidence-matching and CV-selection steps.
 #
-# internal/embed uses it: Phase 2 matches JD requirements to CV evidence, and
+# internal/llm/embed uses it: Phase 2 matches JD requirements to CV evidence, and
 # Phase 3 ranks CV bullets against Block B requirements. No generation, only
 # embeddings.
 #

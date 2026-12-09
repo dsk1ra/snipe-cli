@@ -96,7 +96,7 @@ the text that was pasted, not from a lookup table.
 
 **One deliberate divergence from production:** the demo runs each offer through
 all three phases before starting the next (`p1→p2→p3`, then the next offer).
-`internal/run` batches by phase instead — Phase 1 across every offer, then Phase
+`internal/pipeline/run` batches by phase instead — Phase 1 across every offer, then Phase
 2 — which is right when each phase loads a different model, but on screen leaves
 every row half-finished until the very end.
 

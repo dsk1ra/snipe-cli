@@ -6,13 +6,13 @@ System-layer template files used by the binary and the modes. Put user customiza
 
 | File | Used By | Purpose |
 |------|---------|---------|
-| `cv-template.tex` | `internal/fill`, `internal/pdf` | LaTeX template (Jake's Resume) for ATS-optimized CV PDFs |
+| `cv-template.tex` | `internal/cv/fill`, `internal/cv/pdf` | LaTeX template (Jake's Resume) for ATS-optimized CV PDFs |
 | `portals.example.yml` | Onboarding | Example portal scanner configuration (copy to `portals.yml` to activate) |
 
 ### cv-template.tex
 
 [Jake's Resume](https://github.com/jakegut/resume) (MIT), compiled by `pdflatex`.
-`internal/fill` substitutes the `{{...}}` placeholder tokens and writes
+`internal/cv/fill` substitutes the `{{...}}` placeholder tokens and writes
 `Denys-Skira-CV.tex` next to the PDF, so a manual tweak plus a re-render is still one
 command.
 
@@ -23,8 +23,8 @@ keeps them.
 
 **Sections:** Technical Skills, Experience, Projects, Education. There is
 no summary: Jake's has none, and the pipeline's summary stage is disconnected
-in `internal/phase3`. Skills sits directly under the header rather than last,
-which is a deliberate departure from upstream — `internal/fill` treats it as
+in `internal/pipeline/phase3`. Skills sits directly under the header rather than last,
+which is a deliberate departure from upstream — `internal/cv/fill` treats it as
 template-ordered and holds every other section to `cv.md`'s order.
 
 **Two departures from upstream:** `a4paper` rather than `letterpaper` (Letter is

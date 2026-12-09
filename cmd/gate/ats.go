@@ -9,11 +9,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dsk1ra/snipe-cli/internal/atsjudge"
-	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase2"
+	"github.com/dsk1ra/snipe-cli/cmd/gate/atsjudge"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/rank"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase2"
 )
 
 // gate ats is the judge half of gate tailor: the ATS simulator run on the
@@ -46,7 +46,7 @@ type atsRow struct {
 // keeps the grade per requirement but clips the evidence to 160 characters.
 func rowsFromReport(report string) []phase2.Row {
 	var out []phase2.Row
-	for _, r := range cvselect.ExtractBlockB(report) {
+	for _, r := range rank.ExtractBlockB(report) {
 		out = append(out, phase2.Row{
 			Requirement: r.Requirement, MustHave: r.MustHave,
 			Evidence: r.Evidence, Strength: r.Strength,

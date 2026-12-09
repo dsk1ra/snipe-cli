@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
 )
 
 // Goals come out of profile.yml, and an unset one keeps its default rather than

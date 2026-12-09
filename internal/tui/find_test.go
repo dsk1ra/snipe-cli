@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 func TestSubseq(t *testing.T) {

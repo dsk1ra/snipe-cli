@@ -49,5 +49,5 @@ was the least ATS-safe thing in the old template.
 ## States
 
 The canonical states and their aliases are the constants and the `aliases` map
-at the top of `internal/tracker/tracker.go`. `snipe tracker fix` rewrites any
+at the top of `internal/store/tracker/tracker.go`. `snipe tracker fix` rewrites any
 alias in `data/applications.md` to its canonical state.

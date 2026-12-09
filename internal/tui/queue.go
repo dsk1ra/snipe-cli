@@ -16,9 +16,9 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/tracker"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/tracker"
 )
 
 // qFocus is who has the keyboard. The list has it unless something is being

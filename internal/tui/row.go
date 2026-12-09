@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 type rowKind int
