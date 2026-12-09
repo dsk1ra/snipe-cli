@@ -640,7 +640,7 @@ func EvidencedSkills(picks []SkillRow, evidence []string, maxRows int) []SkillRo
 
 // The ranked block's size. Blind judges called a proven block thin under 16
 // items, and stuffed by the items the posting does not name rather than by its
-// size: most blocks with 18 or more such items (docs/SKILLS-BLOCK.md). So it
+// size: most blocks with 18 or more such items (docs/ledgers/SKILLS-BLOCK.md). So it
 // fills to 16, and only items the posting names take it further.
 const (
 	skillTarget = 16
@@ -775,7 +775,7 @@ func rankSkills(master []SkillRow, evidence []string, tech map[string]bool, opt 
 	picked := map[int][]cand{}
 	total := 0
 	take := func(c cand) bool {
-		// Nothing may cut a skill the posting named for room (batch/CLAUDE.md):
+		// Nothing may cut a skill the posting named for room (docs/MEASUREMENTS.md):
 		// it may open a sixth row unless the ladder is cutting rows to fit.
 		free := c.score == 8
 		w := utf8.RuneCountInString(master[c.row].Category) + 2

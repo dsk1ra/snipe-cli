@@ -177,7 +177,7 @@ func gateSkills(home string, sweep bool) int {
 // sweepSkills scores block sizes against the cost the user cares about: named
 // skills lost, items printed that the posting never asked for, and lines.
 //
-// Categories the posting named are never cut (batch/CLAUDE.md, "nothing may
+// Categories the posting named are never cut (docs/MEASUREMENTS.md, "nothing may
 // slice the skills block"), so a category cap is a target and not a bound;
 // `over` counts the postings that name more categories than the cap allows.
 func sweepSkills(cfg *config.Config, files []string, items []string) int {

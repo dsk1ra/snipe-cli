@@ -25,7 +25,7 @@ const typedUsage = "usage: gate typed <home> [--n 30] [--grade 8]"
 // typedClient is the model client; a test points it at a fake server.
 var typedClient = gateClient
 
-// gateTyped is the PRD §5.2 stage 1 check: parse a spread of cached postings
+// gateTyped checks Phase 2's typed stage 1: parse a spread of cached postings
 // with the typed schema and report how often the quote holds, what kinds come
 // back, and where the parsed terms and the ecosystem/tool patterns name
 // different technologies. Parses are cached in batch/cache/typed-stage1.json.

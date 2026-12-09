@@ -2,7 +2,7 @@
 #
 # Grades every cv.md bullet 0-3 for the posting. On the judge gate it beat
 # snipe-eval (Qwen3 30B-A3B): judge alone 0.713 -> 0.853, blend 0.811 ->
-# 0.865, 11 postings better and 1 worse. See docs/INFERENCE-EXPERIMENTS.md.
+# 0.865, 11 postings better and 1 worse. See docs/ledgers/INFERENCE-EXPERIMENTS.md.
 #
 # Ollama 0.31.1 treats this model as able to think and then ignores the JSON
 # schema, so the judge call sends think: false (internal/phase3/judge.go).

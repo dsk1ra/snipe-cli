@@ -24,7 +24,7 @@ and Ollama prefers whichever template can do more. In snipe, `snipe-eval` and
 renderer and is not.
 
 Phase 2 now declares its schemas alphabetically, so the order measured in
-[follow-up 8 of INFERENCE-EXPERIMENTS.md](INFERENCE-EXPERIMENTS.md#follow-ups)
+[follow-up 8 of INFERENCE-EXPERIMENTS.md](ledgers/INFERENCE-EXPERIMENTS.md#follow-ups)
 holds on any Ollama version. The other callers on the path are listed under
 [After the fix ships](#after-the-fix-ships).
 

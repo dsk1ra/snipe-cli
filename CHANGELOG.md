@@ -13,7 +13,7 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   every finished CV would print now: items, rows, rows of one item, items the
   posting does not name and items the rest of the page does not prove. It fails
   when a block has a fifth of its items unproven. The thresholds are calibrated
-  on blind judgements in `docs/SKILLS-BLOCK.md`.
+  on blind judgements in `docs/ledgers/SKILLS-BLOCK.md`.
 - `cv.pinned_bullets` in profile.yml: bullets that ship on every tailored CV
   and print first in their entry, matched as a substring of the bullet's text.
   The ranker scores by shared vocabulary, so the strongest UBWIS line (99.97%
@@ -67,12 +67,17 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   token and a number does not depend on what the server had cached. With it
   the judge gate gave 0.848 three times, the third straight after an Ollama
   restart.
-- `docs/PIPELINE-REVIEW.md`: a map of the three phases and where their time
+- `docs/ledgers/PIPELINE-REVIEW.md`: a map of the three phases and where their time
   goes, a baseline for every gate, what each change measured, and the changes
   that were measured and dropped.
 
 ### Changed
 
+- `docs/` holds the guides, with `batch/CLAUDE.md` moved to
+  `docs/MEASUREMENTS.md`. The measurement ledgers, including the two that were
+  in `batch/`, are in `docs/ledgers/`. Five finished or dropped planning docs
+  are deleted; their last version is in the `archive/plans-2026-12` tag, and
+  `docs/README.md` lists them.
 - The tailored skills block is ranked from what the page proves. Every cv.md
   skill a shown bullet or tech line proves is a candidate: the ones the posting
   names always print, then those a skills.yml concept covers, then the ones a
@@ -99,7 +104,7 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   Nothing changes through Ollama. A backend that keeps the order, or an
   Ollama release that stops sorting, now gets the measured order instead of
   the old one, and a test keeps new fields in place. See
-  `docs/INFERENCE-EXPERIMENTS.md`.
+  `docs/ledgers/INFERENCE-EXPERIMENTS.md`.
 - Phase 3 reranks bullets with `snipe-judge`, Gemma 4 26B-A4B
   (`prompts/Modelfile.snipe-judge`), in place of `snipe-eval`. On the judge
   gate, cold, judge alone went from 0.713 to 0.853 and the blend from 0.811 to

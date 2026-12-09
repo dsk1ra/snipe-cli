@@ -328,12 +328,12 @@ MIT — see [`LICENSE`](LICENSE).
 
 ---
 
-Deeper reading: [`batch/CLAUDE.md`](batch/CLAUDE.md) for the measured constants
+Deeper reading: [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md) for the measured constants
 and why each is that number · [`docs/README.md`](docs/README.md) for the measurement ledgers ·
 [`docs/SETUP.md`](docs/SETUP.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 [`docs/CUSTOMIZATION.md`](docs/CUSTOMIZATION.md)
 
-The ledgers under `docs/` are historical records of what was measured when.
+The ledgers under `docs/ledgers/` are historical records of what was measured when.
 They name Node files that no longer exist here, which is correct: that is the
 code the measurements were taken against. `oracle/node-complete` is the tag that
 still has them.

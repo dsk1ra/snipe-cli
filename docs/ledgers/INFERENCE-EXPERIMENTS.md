@@ -435,7 +435,7 @@ including the model load.
    `gemma4` renderer and keeps the order sent. The function is the same in
    v0.40.21, the latest release on 2026-12-04. It is reported upstream as
    ollama/ollama#18717, with a fix in #18721; neither had landed by then.
-   [OLLAMA-SCHEMA-ORDER-BUG.md](OLLAMA-SCHEMA-ORDER-BUG.md) has the repro,
+   [OLLAMA-SCHEMA-ORDER-BUG.md](../OLLAMA-SCHEMA-ORDER-BUG.md) has the repro,
    what to add to the issue, and what to change in snipe before upgrading
    to a release with the fix.
 

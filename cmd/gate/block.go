@@ -15,7 +15,7 @@ import (
 
 // gateBlock measures the skills block every finished CV would print now: the
 // ladder's first step, today's cv.md and skills.yml, and each offer's own
-// cv-content.json and posting. The thresholds are the ones docs/SKILLS-BLOCK.md
+// cv-content.json and posting. The thresholds are the ones docs/ledgers/SKILLS-BLOCK.md
 // calibrated on blind judgements. Judges called a block thin by its size: most
 // under 16 items. They called it stuffed by what the posting does not name,
 // whatever the size: none of the blocks with 11 or fewer such items, a fifth

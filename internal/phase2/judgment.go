@@ -16,8 +16,9 @@ import (
 // questions, LinkedIn tweaks and the posting-legitimacy verdict were cut, and
 // nothing downstream read them. Measured over the 18 labelled offers: output
 // 3,022 → 982 tokens, this call 158 s → 57 s, pair accuracy within one offer's
-// flip of the baseline (docs/REWORK-PLAN.md §1). The multi-posting check that
-// legitimacy stood in for is a code gate in compose and stays.
+// flip of the baseline (docs/REWORK-PLAN.md §1, tag archive/plans-2026-12). The
+// multi-posting check that legitimacy stood in for is a code gate in compose
+// and stays.
 //
 // The old note here — that splitting scoring from the content blocks collapsed
 // rank agreement 0.578 → 0.101 — measured against the July evals archive, which

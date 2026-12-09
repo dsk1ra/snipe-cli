@@ -15,7 +15,7 @@ import (
 )
 
 // goldsetFacts scores the same labels with stage 2 retrieving ledger facts
-// instead of bullets (PRD §5.2, E5). The labels are on bullets, so a retrieved
+// instead of bullets. The labels are on bullets, so a retrieved
 // fact counts through its parent bullet, and a bullet that two picks share
 // counts once: a slot spent on a second fact of a bullet already shown adds
 // nothing for the grader to see. Printed beside the bullet ranker's numbers on

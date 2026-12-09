@@ -47,7 +47,7 @@ landed:
 
 The previously-recorded `v6-prompt-real` run is **not** a valid control: it was
 made against an older sample, and only 6 of its 24 offer directories overlap the
-current sample's ids. This is benchmark rule 1 from `batch/CLAUDE.md` biting in
+current sample's ids. This is benchmark rule 1 from `docs/MEASUREMENTS.md` biting in
 practice — a historical artifact is not a control.
 
 ## 2. The hardware picture, measured
@@ -986,7 +986,7 @@ loses more than it wins. Left alone deliberately.
 are notation rather than capability, and both are now one-character edits because
 `skillForms` reads the spaced slash: `AI / LLM application development` (84
 offers, 66% of the corpus) and `REST / RESTful APIs` (21, 16%). `cv.md` prose
-already proves both. Full list in `CV-GENERATION-BACKLOG.md` §9.
+already proves both. Full list in `CV-GENERATION-BACKLOG.md` §9 (archived).
 
 ---
 
@@ -1067,7 +1067,7 @@ item, and it is not a tuning result — no threshold, weight or ordering recover
 information the grade does not carry.
 
 It also puts a number on the "judge grades binary" defect recorded in
-`PHASE3-NEXT.md`. The problem is not only that the middle of the scale is unused;
+`PHASE3-NEXT.md` (archived). The problem is not only that the middle of the scale is unused;
 it is that the 0 bucket is 77% false. The judge's *ordering* survives that
 (it still earns its 66 s), and any use of its absolute zeros does not.
 

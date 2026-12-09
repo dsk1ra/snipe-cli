@@ -1,6 +1,6 @@
 // Package extract reads the facts Phase 1 and 2's caps need out of a posting:
 // office attendance, human languages, years demanded and the programming
-// languages the role names (docs/PRD-TAILORING-REWORK.md §5.1). The caps in
+// languages the role names. The caps in
 // internal/fit read these in place of word lists and regexes over the posting.
 //
 // One schema-constrained call returns every fact with the words of the posting

@@ -10,7 +10,7 @@ import (
 )
 
 // Hash is the key approvals hang on. sha1 of the exact bullet text: a one-word
-// edit is a new bullet with new facts, which is the point (PRD §6.1).
+// edit is a new bullet with new facts, which is the point.
 func Hash(text string) string {
 	h := sha1.Sum([]byte(text))
 	return hex.EncodeToString(h[:])

@@ -117,7 +117,7 @@ cache key includes the list of report files, and Phase 2 has just written a
 new one. That is 4,037 texts and 67 s to add one report's worth of numbers to
 a mean over 404.
 
-REWORK-PLAN.md projected 2.7 minutes per offer after the judgment was
+REWORK-PLAN.md (archived) projected 2.7 minutes per offer after the judgment was
 slimmed. The judgment did shrink (64 s against 171 s in August), but stage 1
 grew from 507 to 917 output tokens when the typed fields went in on
 2026-10-22, the judge came back on 2026-11-09, and the two costs above were
