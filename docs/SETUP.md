@@ -56,6 +56,12 @@ copy it, then fill in your own details:
 | `portals.yml` | `templates/portals.example.yml` | companies for the zero-token scanner |
 | `.env` | `.env.example` | API keys (only needed for Apify-backed scans) |
 
+With no `cv.md`, the first `./snipe` asks for your name, phone, email and
+LinkedIn. It writes a `cv.md` skeleton with that header, plus the `candidate:`
+block of `config/profile.yml` (copied from the example if that file is missing).
+PDFs are then saved as `<First>-<Surname>-CV.pdf`. Fill in the cv.md sections
+yourself, or skip the form and copy the example instead:
+
 ```bash
 cp examples/cv-example.md cv.md
 cp config/profile.example.yml config/profile.yml

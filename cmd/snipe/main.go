@@ -38,6 +38,7 @@ const usage = `snipe — local job-search pipeline, fully offline against Ollama
   snipe tracker fix   canonical statuses, one row per opening, working report links
   snipe ledger        build or merge the fact ledger from cv.md (--check lists what is stale)
   snipe build         rebuild the binary from this checkout, then run it
+  snipe onboard       try the first-run form in a throwaway home; prints what it would write
 
 Run a subcommand with -h for its flags.
 `
@@ -84,6 +85,8 @@ func dispatch() error {
 		return cmdLedger(args)
 	case "build":
 		return cmdBuild(args)
+	case "onboard":
+		return cmdOnboard()
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return nil
