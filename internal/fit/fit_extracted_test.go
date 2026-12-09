@@ -83,6 +83,25 @@ func TestLocationCapFrom(t *testing.T) {
 	}
 }
 
+func TestLocationCapMaxOfficeDays(t *testing.T) {
+	three := strings.Replace(extProfile, "location:\n", "location:\n  max_office_days: 3\n", 1)
+	for _, tc := range []struct {
+		prof, place string
+		days        int
+		want        bool
+	}{
+		{three, "London", 3, false},
+		{three, "London", 4, true},
+		{three, "Ashcombe", 5, false}, // a full-time base has no day limit
+		{extProfile, "London", 4, false},
+	} {
+		_, place := LocationCapFrom(att("hybrid", tc.place, tc.days, 0), tc.prof)
+		if got := place != ""; got != tc.want {
+			t.Errorf("%s %d days: capped %v, want %v", tc.place, tc.days, got, tc.want)
+		}
+	}
+}
+
 // Any place the profile does not name caps; there is no list of cities.
 func TestLocationCapFromAnyPlace(t *testing.T) {
 	if _, place := LocationCapFrom(att("hybrid", "Berlin", 3, 0), profileYML); place != "berlin" {

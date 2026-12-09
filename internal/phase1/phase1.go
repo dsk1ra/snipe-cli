@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -162,6 +162,25 @@ func (s *Scorer) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 	// opens for editing before a retry.
 	if err := os.WriteFile(cachePath, []byte(jd), 0o644); err != nil {
 		return err
+	}
+
+	// A posting that asks for more experience than the user has is dropped
+	// before the model call, the cost this pipeline exists to save. A
+	// multi-posting page (an HN thread) is many jobs, so one "5+ years" says
+	// nothing about the rest.
+	if !fit.LooksMultiPosting(jd) {
+		if n, quote := fit.MinYearsDemanded(jd); n > fit.MaxYearsOK {
+			msg := fmt.Sprintf("needs %d+ years: %q", n, quote)
+			s.write(id, &Score{Status: state.P1Filtered, ID: strconv.Itoa(id), URL: url, Error: &msg})
+			if err := s.Store.Commit(id, func(r *state.Row) {
+				r.URL = url
+				r.P1Status = state.P1Filtered
+				r.Error = msg
+			}); err != nil {
+				return err
+			}
+			return ck.Discard()
+		}
 	}
 
 	// The model call is keyed on the JD *and* the CV: editing either must

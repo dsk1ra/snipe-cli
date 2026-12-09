@@ -11,6 +11,7 @@ package fit
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -215,6 +216,9 @@ var (
 	// engineering-manager role is a track mismatch, not a stretch.
 	staffishRe  = regexp.MustCompile(`\b(staff|principal|distinguished|director|vp|vice president|head of|manager)\b`)
 	seniorishRe = regexp.MustCompile(`\b(senior|sr\.?|lead)\b`)
+	// Level II-IV and IC3+ are a step above entry. Bare "mid" is left out so
+	// "Mid-Market Engineer" stays uncapped.
+	midRe = regexp.MustCompile(`\b(ii|iii|iv|mid[\s-]level|intermediate|ic[3-9])\b`)
 )
 
 // SeniorityCaps applies the ceilings an early-career candidate faces. The title
@@ -233,6 +237,13 @@ func SeniorityCaps(roleTitle string, yearsRequired int, seniorityLevel string) C
 		return Caps{CV: 2, NS: 3, Reason: "Staff/Principal/8+ yrs demand"}
 	case seniorish || fwdRe.MatchString(title) || (yearsRequired >= 5 && yearsRequired < 8):
 		return Caps{CV: 3, NS: 4, Reason: "Senior/5+ yrs demand"}
+	// Below Senior, same ceiling: with ~1 year of experience, DRW "Developer
+	// Experience Engineer" (3 yrs) scored 4.8 and Spotify "Backend Engineer II"
+	// 4.7, and real applications to II/III/SDE II/"(Mid-Level)" roles were all
+	// rejected. The "Mid" label alone is the model's guess, and 2+ years a stretch
+	// rather than a filter (replay: 4 such offers, 1 rejected), so neither caps.
+	case midRe.MatchString(title) || yearsRequired >= 3:
+		return Caps{CV: 3, NS: 4, Reason: "Mid/3+ yrs demand"}
 	}
 	return Caps{CV: 5, NS: 5}
 }
@@ -271,7 +282,18 @@ var (
 	hybridOKRe      = regexp.MustCompile(`(?i)\bhybrid\b`)
 	listItemRe      = regexp.MustCompile(`^\s*-\s`)
 	listItemStripRe = regexp.MustCompile(`^\s*-\s*["']?`)
+	maxOfficeDaysRe = regexp.MustCompile(`(?m)^\s*max_office_days:\s*(\d+)`)
 )
+
+// maxOfficeDays is location.max_office_days, the most office days a week the
+// candidate attends in a hybrid-tier place.
+func maxOfficeDays(profileYML string) int {
+	if m := maxOfficeDaysRe.FindStringSubmatch(profileYML); m != nil {
+		n, _ := strconv.Atoi(m[1]) // digits by the pattern
+		return n
+	}
+	return 4
+}
 
 // commuteTiers splits the places the candidate will attend: full are full-time
 // bases, hybrid are search_locations entries that allow hybrid and not on-site

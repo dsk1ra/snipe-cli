@@ -218,12 +218,35 @@ func TestSeniorityCaps(t *testing.T) {
 	if s := SeniorityCaps("Software Engineer I", 0, ""); s.CV != 5 {
 		t.Errorf("junior role capped at %d, want 5", s.CV)
 	}
-	for _, tc := range []struct{ years, want int }{{3, 5}, {4, 5}, {5, 3}, {7, 3}, {8, 2}, {10, 2}} {
+	for _, tc := range []struct{ years, want int }{{2, 5}, {3, 3}, {4, 3}, {5, 3}, {7, 3}, {8, 2}, {10, 2}} {
 		if s := SeniorityCaps("Software Engineer", tc.years, ""); s.CV != tc.want {
 			t.Errorf("%d years: %d, want %d", tc.years, s.CV, tc.want)
 		}
 	}
 	if s := SeniorityCaps("Software Engineer", 0, "Senior"); s.CV != 3 {
 		t.Errorf("a parsed Senior level: %d, want 3", s.CV)
+	}
+	for _, tc := range []struct {
+		title string
+		years int
+		level string
+		want  int
+	}{
+		{"Developer Experience Engineer", 3, "Mid", 3},
+		{"Backend Engineer II", 0, "", 3},
+		{"Software Engineer – Rust (Mid-Level)", 0, "", 3},
+		{"Backend Software Engineer (IC3)", 0, "", 3},
+		{"Software Engineer", 2, "Mid", 5}, // 2+ yrs is a stretch, not a filter
+		{"Software Engineer", 0, "Mid", 5},
+		{"Junior Software Engineer", 1, "", 5},
+		{"Graduate Software Engineer", 0, "", 5},
+		{"Software Engineer", 2, "Unspecified", 5},
+		{"Mid-Market Engineer", 0, "", 5},
+		{"Senior Software Engineer", 0, "", 3},
+		{"Staff Software Engineer", 0, "", 2},
+	} {
+		if s := SeniorityCaps(tc.title, tc.years, tc.level); s.CV != tc.want {
+			t.Errorf("%q, %d yrs, %q: cv cap %d, want %d", tc.title, tc.years, tc.level, s.CV, tc.want)
+		}
 	}
 }

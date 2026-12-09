@@ -53,6 +53,23 @@ func TestTitleFilter(t *testing.T) {
 			t.Errorf("TitleOK(%q) = %v, want %v", tc.title, got, tc.want)
 		}
 	}
+	// Keys match whole words, plural allowed.
+	w := cfg(t, "title_filter:\n  positive: [llm, software engineer]\n  negative: [intern, .net]\n")
+	for _, tc := range []struct {
+		title string
+		want  bool
+	}{
+		{"Business Process Expert - Order Fulfillment", false}, // "llm" inside a word
+		{"LLM Engineer", true},
+		{"Senior Software Engineers (Backend)", true}, // plural
+		{"Software Engineer, Internal Tools", true},   // "intern" inside a word
+		{"Software Engineer Intern", false},
+		{"Software Engineer (ASP.NET)", false}, // key starting with "."
+	} {
+		if got := w.TitleOK(tc.title); got != tc.want {
+			t.Errorf("TitleOK(%q) = %v, want %v", tc.title, got, tc.want)
+		}
+	}
 	// No positives configured means every title clears that tier.
 	open := cfg(t, "title_filter:\n  negative: [intern]\n")
 	if !open.TitleOK("Designer") || open.TitleOK("Intern") {

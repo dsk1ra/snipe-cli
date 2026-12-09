@@ -112,15 +112,49 @@ func containsAny(s string, keys []string) bool {
 	return false
 }
 
+// hasWord reports whether key occurs in s as a whole word or phrase, plural
+// "s" allowed: "llm" must not match "fulfillment", nor "intern" "internal".
+// A key edge that is not alphanumeric (".net") needs no boundary on that side.
+func hasWord(s, key string) bool {
+	alnum := func(b byte) bool {
+		return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b >= 0x80
+	}
+	for i := 0; ; {
+		j := strings.Index(s[i:], key)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(key)
+		left := start == 0 || !alnum(key[0]) || !alnum(s[start-1])
+		if end < len(s) && s[end] == 's' && alnum(key[len(key)-1]) {
+			end++
+		}
+		right := end == len(s) || !alnum(key[len(key)-1]) || !alnum(s[end])
+		if left && right {
+			return true
+		}
+		i = start + 1
+	}
+}
+
+func hasAnyWord(s string, keys []string) bool {
+	for _, k := range keys {
+		if hasWord(s, k) {
+			return true
+		}
+	}
+	return false
+}
+
 // TitleOK is the title gate: at least one positive (or none configured) and no
 // negative.
 func (c *Config) TitleOK(title string) bool {
 	pos, neg := lower(c.TitleFilter.Positive), lower(c.TitleFilter.Negative)
 	t := strings.ToLower(title)
-	if len(pos) > 0 && !containsAny(t, pos) {
+	if len(pos) > 0 && !hasAnyWord(t, pos) {
 		return false
 	}
-	return !containsAny(t, neg)
+	return !hasAnyWord(t, neg)
 }
 
 // LocationOK is the location gate, in tier order: the gazetteer when

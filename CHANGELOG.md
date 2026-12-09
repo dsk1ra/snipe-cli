@@ -6,6 +6,9 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Added
 
+- `location.max_office_days` in profile.yml caps the score of a posting that
+  asks for more office days a week than that in a hybrid-only place from
+  `search_locations`. Unset it is 4, so only a five-day week caps, as before.
 - `snipe registry` builds `data/registry.tsv`, the scanner's company list from
   public data instead of portals.yml: every employer the gender pay gap service
   lists (all UK employers with 250+ staff, 11,231 in October 2026), and for each

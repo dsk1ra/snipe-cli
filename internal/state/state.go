@@ -33,6 +33,7 @@ const (
 	P1Scored      = "scored"
 	P1Failed      = "score_failed"
 	P1Unavailable = "unavailable" // expired or blocked; never retried
+	P1Filtered    = "filtered"    // dropped before the model call; never retried
 )
 
 // Phase 2 statuses.
