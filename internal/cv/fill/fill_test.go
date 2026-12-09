@@ -130,7 +130,7 @@ func TestTwoRolesAtOneEmployerKeepTheirOwnBullets(t *testing.T) {
 		{Company: cv[0].Company, Role: cv[0].Role, Bullets: []string{"taught labs"}},
 		{Company: cv[1].Company, Role: cv[1].Role, Bullets: []string{"built a SIEM"}},
 	}
-	out := BuildExperience(cv, js, 5)
+	out, _ := buildExperience(cv, js, 5)
 	if strings.Count(out, "taught labs") != 1 || strings.Count(out, "built a SIEM") != 1 {
 		t.Fatalf("each role should render its own bullet once:\n%s", out)
 	}

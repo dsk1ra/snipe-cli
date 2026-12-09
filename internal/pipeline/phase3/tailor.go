@@ -206,14 +206,8 @@ type selectInput struct {
 	Judge  string   `json:"judge"`
 }
 
-// Build turns a scored CV into the tailored content the template is filled
-// from. Separated from Run so a gate can drive selection and the writer
-// without a LaTeX installation or a state file.
-func (t *Tailor) Build(score map[string]float64, jd string) fill.Content {
-	return t.buildAt(score, jd, 0)
-}
-
-// buildAt is Build at a given line budget; 0 keeps the default.
+// buildAt turns a scored CV into the tailored content the template is filled
+// from, at a given line budget; 0 keeps the default.
 func (t *Tailor) buildAt(score map[string]float64, jd string, budget float64) fill.Content {
 	// Here and not in config.Load: this checks the CV actually selected from.
 	t.pinsOnce.Do(func() {

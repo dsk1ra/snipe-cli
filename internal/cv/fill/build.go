@@ -121,19 +121,13 @@ func joinPipe(parts ...string) string {
 
 // ── Experience ───────────────────────────────────────────────────────────────
 
-// BuildExperience renders ALL companies, reverse-chronological.
+// buildExperience renders ALL companies, reverse-chronological: UK CV
+// convention, and cv.md is the source of truth for the company list and its
+// order. The content only supplies bullets per company; where it has none, the
+// CV's own stand.
 //
-// UK CV convention, and the CV itself is the source of truth for the company
-// list and its order — never reordered or silently dropped by the model. The
-// model only supplies (or fails to supply, in which case the CV's own stand)
-// bullets per company.
-func BuildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) string {
-	tex, _ := buildExperience(cvExp, jsonExp, maxBullets)
-	return tex
-}
-
-// buildExperience also returns the bullets it printed, the skills block's
-// evidence: only the bullets that survive maxBullets count.
+// It also returns the bullets it printed, the skills block's evidence: only the
+// bullets that survive maxBullets count.
 func buildExperience(cvExp []Exp, jsonExp []ContentExp, maxBullets int) (string, []string) {
 	var shown []string
 	ordered := append([]Exp{}, cvExp...)
@@ -205,17 +199,12 @@ func shortRepo(url string) string {
 	return s
 }
 
-// BuildProjects renders the selected projects, keeping the CV's own metadata.
+// buildProjects renders the selected projects, keeping the CV's own metadata:
+// the selection supplies which projects and their bullets or description, and
+// the tech line, period, badge and repo URL always come from cv.md.
 //
-// The model supplies which projects and (optionally) tailored bullets or a
-// description; the tech line, period, badge and repo URL always come from cv.md.
-func BuildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) string {
-	tex, _ := buildProjects(cvProjects, sel, maxProjBullets)
-	return tex
-}
-
-// buildProjects also returns the text it printed (bullets or description, plus
-// each tech line), the skills block's evidence.
+// It also returns the text it printed (bullets or description, plus each tech
+// line), the skills block's evidence.
 func buildProjects(cvProjects []Project, sel []ProjectPick, maxProjBullets int) (string, []string) {
 	var shown []string
 	type chosen struct {

@@ -23,8 +23,8 @@ func TestBuildWarnsOnceAboutAPinNoProjectMatches(t *testing.T) {
 	old := os.Stdout
 	os.Stdout = w
 	defer func() { os.Stdout = old }()
-	tl.Build(nil, "")
-	tl.Build(nil, "")
+	tl.buildAt(nil, "", 0)
+	tl.buildAt(nil, "", 0)
 	os.Stdout = old
 	w.Close()
 	out, err := io.ReadAll(r)

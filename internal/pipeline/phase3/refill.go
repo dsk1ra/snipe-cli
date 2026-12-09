@@ -21,7 +21,7 @@ const (
 	refillLast  = 27
 )
 
-// BuildFit is Build, then the refill: if the selection renders on one page at
+// BuildFit is buildAt, then the refill: if the selection renders on one page at
 // density step 0, allocation is rerun at 23, 24 ... 27 lines and the largest
 // budget whose render is still one page at step 0 wins. Scores are reused, so a
 // retry costs one allocation and one pdflatex run, never a model call.
@@ -29,7 +29,7 @@ const (
 // It is the single entry point for both Tailor.Run and `gate tailor`, so the
 // gate measures what ships.
 //
-// SNIPE_NO_REFILL=1 returns Build's selection unchanged, for measuring the old
+// SNIPE_NO_REFILL=1 returns buildAt's selection unchanged, for measuring the old
 // behaviour.
 //
 // Cost: one trial compile at the default budget, plus one per budget tried
