@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/adapt"
 	"github.com/dsk1ra/snipe-cli/internal/config"
 	"github.com/dsk1ra/snipe-cli/internal/cvselect"
 	"github.com/dsk1ra/snipe-cli/internal/embed"
@@ -24,14 +23,12 @@ import (
 	"github.com/dsk1ra/snipe-cli/internal/state"
 	"github.com/dsk1ra/snipe-cli/internal/suggest"
 	"github.com/dsk1ra/snipe-cli/internal/text"
-	"github.com/dsk1ra/snipe-cli/internal/verify"
 )
 
 // Tailor is the Phase 3 worker: one evaluated offer in, one tailored PDF out.
 //
-// It replaces batch/local-pdf-offer.mjs on the shipped path only — the
-// `--writer verbatim` one, with no model generation call. The 7B tailor arm
-// survives in the old repo as a benchmark control and is not ported.
+// It prints cv.md's own lines, selected and ordered for the posting: no model
+// writes or rewords a bullet.
 type Tailor struct {
 	L     paths.Layout
 	Cfg   *config.Config
@@ -39,24 +36,11 @@ type Tailor struct {
 	Store *state.Store
 	Cache *state.Cache
 
-	// Writer is "verbatim" (the default, and what "" means) or "adapt", which
-	// rewrites the selected lines from the fact ledger (adapt.go).
-	Writer string
-	// FramingGrow lets an adapted line take one more rendered line to add an
-	// approved framing the posting asks for (E3 arm "grow").
-	FramingGrow bool
-	// Checker answers MiniCheck's question for adapt; nil means the real model.
-	Checker verify.Checker
-	check   func([]adapt.EntryTruth) error // the kill rule's test; nil is adapt.Check
-
 	// spikeMu serialises the spike rebuild across Phase 3 workers. The runner
 	// runs two by default and the background is the same for both, so without it
 	// they rebuild it simultaneously — twice the GPU, and the loser's write
 	// lands on a file the winner had already made correct.
 	spikeMu sync.Mutex
-
-	// ledgerMu serialises queueing inferences into the ledger across workers.
-	ledgerMu sync.Mutex
 
 	// pinsOnce keeps the stale-pin warning to one per run.
 	pinsOnce sync.Once
@@ -123,19 +107,6 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 		return err
 	}
 
-	// A nil truth is verbatim, either by choice or because adapt fell back.
-	var truth *adapt.TruthFile
-	if t.Writer == WriterAdapt {
-		content, truth, err = t.Adapt(ctx, ck, AdaptJob{
-			ID: id, Report: row.ReportNum, Score: ev.Score, JD: string(jd),
-			Rows: adapt.RowsFromReport(string(report)), Terms: PostingTerms(ck, string(report)),
-			Content: content, Queue: true,
-		})
-		if err != nil {
-			return err
-		}
-	}
-
 	date := time.Now().Format("2006-01-02")
 	dir := filepath.Join(t.L.Output(), fmt.Sprintf("%s_%s_%s", date, slugify(orUnknown(ev.Company)), row.ReportNum))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -149,9 +120,6 @@ func (t *Tailor) Run(ctx context.Context, id int, ck *state.Checkpoint) error {
 		return err
 	}
 	if err := state.WriteAtomic(filepath.Join(dir, "job-description.txt"), jd); err != nil {
-		return err
-	}
-	if err := saveTruth(dir, truth); err != nil {
 		return err
 	}
 	// Suggestions are about the text just replaced.

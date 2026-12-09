@@ -114,14 +114,14 @@ func TestAAFloor(t *testing.T) {
 }
 
 func TestSuiteShape(t *testing.T) {
-	// The §8.1 table is final; the two judge rows stay in it as n/a.
+	// The judge row stays in the table as n/a until a gate ats cache fills it.
 	var na []string
 	for _, m := range suite {
 		if m.na != "" {
 			na = append(na, m.name)
 		}
 	}
-	if want := []string{"must_have_evidence", "pairwise_pref"}; !reflect.DeepEqual(na, want) || len(suite) != 15 {
+	if want := []string{"must_have_evidence"}; !reflect.DeepEqual(na, want) || len(suite) != 8 {
 		t.Errorf("suite has %d rows, n/a %v", len(suite), na)
 	}
 }

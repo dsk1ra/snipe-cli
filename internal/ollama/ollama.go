@@ -191,7 +191,7 @@ type Request struct {
 // Text is Chat without a schema, for the one caller that wants prose.
 func (c *Client) Text(ctx context.Context, req Request) (string, error) {
 	// An empty system message is not "no system message": the template renders
-	// it and it replaces the model's own default. bespoke-minicheck keeps its
+	// it and it replaces the model's own default. bespoke-minicheck kept its
 	// instruction there, and with it blanked the model answered in prose.
 	msgs := []Message{{Role: "user", Content: req.User}}
 	if req.System != "" {

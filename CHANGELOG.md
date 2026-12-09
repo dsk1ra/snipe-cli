@@ -303,6 +303,15 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Removed
 
+- `snipe run --writer`, with the adapt writer behind it and everything only it
+  used: the `adapt`, `verify` and `minicheck` packages,
+  `prompts/p3-rewrite.md` and `p3-framings.md`, `snipe ledger --framings`,
+  framings and inferred facts in the ledger, `truth.json`, the TUI's ✎ marks
+  and diff view, `gate e2`, and `thresholds.infer_min_score` in `profile.yml`.
+  It never passed its quality gate, was off by default, and took 7,600 lines of
+  Go with its tests. Phase 3 prints `cv.md`'s own lines, as it did by default
+  before. `gate tailor --arm` is now `--out NAME`, and `gate ats` compares two
+  named runs with `--base` and `--vs`.
 - The human languages row in the tailored CV's skills block. cv.md's
   Languages section is still read for the language cap.
 - The Node oracle and the parity gates. 0.6.0 kept `batch/*.mjs` for `cmd/gate`

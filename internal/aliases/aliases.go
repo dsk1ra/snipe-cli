@@ -22,7 +22,6 @@ import (
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
 	"github.com/dsk1ra/snipe-cli/internal/embed"
-	"github.com/dsk1ra/snipe-cli/internal/ledger"
 	"github.com/dsk1ra/snipe-cli/internal/ollama"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
 	"github.com/dsk1ra/snipe-cli/internal/phase3"
@@ -101,7 +100,7 @@ func Suggest(ctx context.Context, l paths.Layout, cfg *config.Config, ol *ollama
 		// 21 s at the end of each one. Kept by text, a run embeds only the new.
 		// ponytail: a term no posting uses any more stays in the file; delete
 		// the file to shrink it.
-		emb := ledger.CachedEmbed(filepath.Join(l.CacheDir(), "alias-embed.json"), (&embed.Indexer{OL: ol}).Fingerprint(ctx),
+		emb := embed.Cached(filepath.Join(l.CacheDir(), "alias-embed.json"), (&embed.Indexer{OL: ol}).Fingerprint(ctx),
 			func(ctx context.Context, texts []string) ([][]float64, error) {
 				return embed.Batch(ctx, ol, texts, ollama.ModelEmbed)
 			})

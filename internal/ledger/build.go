@@ -11,11 +11,6 @@ import (
 	"github.com/dsk1ra/snipe-cli/internal/ollama"
 )
 
-// InferredHash keys the per-entry holding bullet for approved inferred facts
-// whose bullet is gone. An inference attaches to an entry, not to a line
-// (PRD §1.1), so it must outlive the edit of the line it was first filed under.
-const InferredHash = "inferred"
-
 // Stats is what a build or a check found.
 type Stats struct {
 	Entries, Bullets, Facts int
@@ -46,11 +41,7 @@ func Diff(cvText, digestText string, old *Ledger) Stats {
 				fresh++
 			}
 		}
-		for h := range known {
-			if h != InferredHash {
-				s.Dropped++
-			}
-		}
+		s.Dropped += len(known)
 		if fresh > 0 {
 			s.Calls += (fresh + chunk - 1) / chunk
 		}
@@ -72,12 +63,11 @@ func findEntry(l *Ledger, id string) *Entry {
 
 // Build merges cv.md and the digest into old and returns the new ledger.
 //
-// A bullet whose hash is already in old keeps its facts, framings and approvals
+// A bullet whose hash is already in old keeps its facts and approvals
 // untouched, and is never sent to the model: those carry hand decisions, and a
 // 30B rerun at temperature 0 still shifts a fact boundary between model builds.
 // Only new or edited bullets go out, one call per entry that has any. Bullets
-// gone from cv.md drop with their framings; an approved inferred fact survives
-// on its entry (see InferredHash), because the approval was about the entry.
+// gone from cv.md drop.
 //
 // system is prompts/p3-ledger.md.
 func Build(ctx context.Context, ol *ollama.Client, system, cvText, digestText string, old *Ledger) (*Ledger, Stats, error) {
@@ -87,7 +77,6 @@ func Build(ctx context.Context, ol *ollama.Client, system, cvText, digestText st
 		oe := findEntry(old, e.ID)
 		byHash := map[string]Bullet{}
 		next := 0 // highest bullet number ever used in this entry
-		var keep []Fact
 		if oe != nil {
 			for _, b := range oe.Bullets {
 				byHash[b.Hash] = b
@@ -110,14 +99,7 @@ func Build(ctx context.Context, ol *ollama.Client, system, cvText, digestText st
 		if oe != nil {
 			for _, ob := range oe.Bullets {
 				if !used[ob.Hash] {
-					for _, f := range ob.Facts {
-						if f.Source == "inferred" && (f.Status == "approved" || f.Status == "rejected") { // rejections persist (PRD §6.1)
-							keep = append(keep, f)
-						}
-					}
-					if ob.Hash != InferredHash {
-						st.Dropped++
-					}
+					st.Dropped++
 				}
 			}
 		}
@@ -141,9 +123,6 @@ func Build(ctx context.Context, ol *ollama.Client, system, cvText, digestText st
 				st.New++
 			}
 		}
-		if len(keep) > 0 {
-			e.Bullets = append(e.Bullets, Bullet{Hash: InferredHash, Render: new(bool), Facts: dedupe(keep)})
-		}
 		for _, b := range e.Bullets {
 			st.Facts += len(b.Facts)
 		}
@@ -153,15 +132,6 @@ func Build(ctx context.Context, ol *ollama.Client, system, cvText, digestText st
 	st.Entries = len(out.Entries)
 	out.Entities = entityMap(out.Entries)
 	return out, st, nil
-}
-
-func dedupe(fs []Fact) []Fact {
-	seen := map[string]bool{}
-	return slices.DeleteFunc(fs, func(f Fact) bool {
-		d := seen[f.ID]
-		seen[f.ID] = true
-		return d
-	})
 }
 
 // factNum reads the bullet number out of "<entry>/<n><letter>".
@@ -226,9 +196,6 @@ func schema() ollama.Schema {
 // given and answers by number, so a bullet is never matched to its facts by
 // the model's copy of its text.
 //
-// TODO(M1+): a second pass proposing framings (PRD §6.1) from past reports'
-// Block B phrases. Until then Framings stays empty and review adds none.
-//
 // The bullets go in chunks: one call for UBWIS's whole entry ran into the 3000
 // token output cap (done_reason length, 125 s) and returned cut-off JSON, and
 // the schema spends tokens on empty entity and figure arrays for every fact.
@@ -290,7 +257,7 @@ func TidyAll(l *Ledger) (changed int) {
 			b := &e.Bullets[bi]
 			for fi := range b.Facts {
 				f := &b.Facts[fi]
-				if f.Status != "" || f.Source != "" || f.Text == b.Text {
+				if f.Status != "" || f.Text == b.Text {
 					continue
 				}
 				before := *f

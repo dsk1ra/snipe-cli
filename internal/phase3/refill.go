@@ -27,8 +27,7 @@ const (
 // retry costs one allocation and one pdflatex run, never a model call.
 //
 // It is the single entry point for both Tailor.Run and `gate tailor`, so the
-// gate measures what ships. The adapt arms rewrite the lines this returns; the
-// ladder still subtracts afterwards if a rewrite runs long.
+// gate measures what ships.
 //
 // SNIPE_NO_REFILL=1 returns Build's selection unchanged, for measuring the old
 // behaviour.

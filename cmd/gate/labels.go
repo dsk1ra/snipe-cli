@@ -299,3 +299,10 @@ func auc(pos, neg []float64) float64 {
 	}
 	return c / float64(len(pos)*len(neg))
 }
+
+func ratio(a, b int) float64 {
+	if b == 0 {
+		return 0
+	}
+	return float64(a) / float64(b)
+}

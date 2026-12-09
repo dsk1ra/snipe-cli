@@ -24,7 +24,6 @@ import (
 	"github.com/dsk1ra/snipe-cli/internal/embed"
 	"github.com/dsk1ra/snipe-cli/internal/extract"
 	"github.com/dsk1ra/snipe-cli/internal/ledger"
-	"github.com/dsk1ra/snipe-cli/internal/minicheck"
 	"github.com/dsk1ra/snipe-cli/internal/ollama"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
 	"github.com/dsk1ra/snipe-cli/internal/phase1"
@@ -80,9 +79,8 @@ func cmdOnboard() error {
 	return nil
 }
 
-// parseRun reads `snipe run`'s flags. The writer is validated here, before any
-// model is touched.
-func parseRun(args []string) (run.Options, string, error) {
+// parseRun reads `snipe run`'s flags.
+func parseRun(args []string) (run.Options, error) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	opt := run.DefaultOptions()
 	fs.IntVar(&opt.OnlyID, "only-id", 0, "process just this offer")
@@ -99,16 +97,12 @@ func parseRun(args []string) (run.Options, string, error) {
 	fs.IntVar(&opt.ParallelEval, "parallel-eval", opt.ParallelEval, "Phase 2 workers")
 	fs.IntVar(&opt.ParallelPDF, "parallel-pdf", opt.ParallelPDF, "Phase 3 workers (VRAM-shared — keep low)")
 	fs.StringVar(&opt.OllamaURL, "ollama-url", ollama.DefaultURL, "Ollama base URL")
-	writer := fs.String("writer", phase3.WriterVerbatim, "how Phase 3 words the CV's lines: verbatim, or adapt (needs snipe ledger and ollama pull bespoke-minicheck)")
-	if err := fs.Parse(args); err != nil {
-		return opt, "", err
-	}
-	w, err := phase3.ParseWriter(*writer)
-	return opt, w, err
+	err := fs.Parse(args)
+	return opt, err
 }
 
 func cmdRun(args []string) error {
-	opt, writer, err := parseRun(args)
+	opt, err := parseRun(args)
 	if err != nil {
 		return err
 	}
@@ -140,11 +134,6 @@ func cmdRun(args []string) error {
 		}
 		if err := requireModels(models, opt, cfg); err != nil {
 			return err
-		}
-		// Not required: an offer without it ships verbatim, and says so. Said
-		// once here so it is not a surprise on the first offer.
-		if writer == phase3.WriterAdapt && !opt.SkipPhase3 && !hasModel(models, minicheck.Model) {
-			fmt.Printf("warning: --writer adapt needs %s to verify drafts; offers will ship verbatim until: ollama pull %s\n", minicheck.Model, minicheck.Model)
 		}
 	}
 
@@ -200,7 +189,7 @@ func cmdRun(args []string) error {
 		},
 	}
 
-	tailor := &phase3.Tailor{L: l, Cfg: cfg, OL: cl, Store: st, Cache: cache, Writer: writer}
+	tailor := &phase3.Tailor{L: l, Cfg: cfg, OL: cl, Store: st, Cache: cache}
 	ph.PDF = tailor.Run
 
 	r := run.New(l, opt, ph, st, cl, tl)

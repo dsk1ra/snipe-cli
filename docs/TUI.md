@@ -202,8 +202,7 @@ so closing it and coming back resumes.
   across both lists, entities first, because the model's lists are noisy.
 - `tab` / `shift+tab` jump to the next / previous undecided item, `f` to the next
   rejected or edited one, `↑↓` / `j` `k` move one at a time. `esc` or `q` closes
-  it. Framings, if a bullet has any, follow its facts and take `a`, `x`, `u` and
-  the movement keys.
+  it.
 
 Every change is written to the file (a temp file and a rename) before the next key
 is read. A rejected fact stays in the file with `status: "rejected"`, which is how

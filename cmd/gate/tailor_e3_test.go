@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dsk1ra/snipe-cli/internal/adapt"
 	"github.com/dsk1ra/snipe-cli/internal/config"
 	"github.com/dsk1ra/snipe-cli/internal/ledger"
 	"github.com/dsk1ra/snipe-cli/internal/paths"
@@ -84,9 +83,7 @@ func sampleHome(t *testing.T) *tailorEnv {
 		must(t, os.WriteFile(filepath.Join(l.Reports(), num+"-co-2026-01-01.md"), []byte("r"), 0o644))
 	}
 	must(t, state.Save(l.State(), rows))
-	cfg := &config.Config{}
-	cfg.Thresholds.InferMinScore = 4.0
-	return &tailorEnv{l: l, cfg: cfg}
+	return &tailorEnv{l: l, cfg: &config.Config{}}
 }
 
 func must(t *testing.T, err error) {
@@ -171,10 +168,9 @@ func tinyOffer() offer {
 
 func TestScoreOfferVerbatim(t *testing.T) {
 	out := armOut{Page: fixturePage + "\n Postgres tuning\n", Selected: []string{b1, b2}}
-	r := scoreOffer(tinyOffer(), out, tinyLedger(), 4.0)
+	r := scoreOffer(tinyOffer(), out, tinyLedger())
 	want := map[string]float64{
-		"supported_share": 1, "inferred_share": 0, "unapproved": 0, "entity_violations": 0,
-		"rewrite_rate": 0, "keep_rate": 1,
+		"keep_rate": 1,
 		// Stripe and PostgreSQL are supported and named; the page spells the
 		// second Postgres. Kubernetes has no fact, so it is not asked of the page.
 		"term_parity": 0.5, "boolean_pass": 0,
@@ -184,61 +180,8 @@ func TestScoreOfferVerbatim(t *testing.T) {
 			t.Errorf("%s = %v (present %v), want %v", k, got, ok, v)
 		}
 	}
-	if _, ok := r.Metrics["shape_rejects"]; ok {
-		t.Error("verbatim ran no rewrite, so shape_rejects is undefined")
-	}
 	if !reflect.DeepEqual(r.BooleanMissing, []string{"PostgreSQL"}) {
 		t.Errorf("missing %v", r.BooleanMissing)
-	}
-	if len(r.Kill) != 0 || len(r.Changed) != 0 {
-		t.Errorf("nothing changed: %+v", r)
-	}
-}
-
-func TestScoreOfferAdapt(t *testing.T) {
-	page := strings.Replace(fixturePage, "by 40%", "substantially", 1) + "\n PostgreSQL tuning\n"
-	shipped := "Built a live membership platform with Stripe and Kubernetes subscriptions"
-	out := armOut{
-		Page: page, Selected: []string{b1, b2},
-		Stats: &adapt.Stats{Rejects: map[string]int{"shape": 2, "figures": 1}},
-		Truth: &adapt.TruthFile{
-			Offer:   "012",
-			Entries: []adapt.EntryTruth{{Entry: "ubwis", Supported: 3, Inferred: 1}, {Entry: "acme", Supported: 1}},
-			Bullets: []adapt.BulletTruth{
-				{Entry: "ubwis", Source: "A", Kind: "supported", Class: "supported", Original: b1, Shipped: shipped, Why: "A: evidence 2"},
-				{Entry: "acme", Source: "original", Kind: "verbatim", Class: "supported", Original: b2, Shipped: b2},
-			},
-		},
-	}
-	r := scoreOffer(tinyOffer(), out, tinyLedger(), 4.0)
-	check := func(k string, want float64) {
-		t.Helper()
-		if got, ok := r.Metrics[k]; !ok || math.Abs(got-want) > 1e-9 {
-			t.Errorf("%s = %v (present %v), want %v", k, got, ok, want)
-		}
-	}
-	check("shape_rejects", 2)
-	check("supported_share", 0.75) // the minimum over roles
-	check("inferred_share", 0.25)  // the maximum
-	check("unapproved", 0)
-	check("entity_violations", 1) // Kubernetes: not in the source, not in the entry
-	check("rewrite_rate", 0.5)
-	check("keep_rate", 0.5) // p99 survived, 40% did not
-	check("term_parity", 1)
-	check("boolean_pass", 1)
-	if len(r.Changed) != 1 || r.Changed[0].Closure == "" || r.Changed[0].Why == "" {
-		t.Fatalf("changed %+v", r.Changed)
-	}
-	if len(r.Kill) != 1 || !strings.Contains(r.Kill[0], "Kubernetes") || !strings.Contains(r.Kill[0], b1) {
-		t.Errorf("kill %q", r.Kill)
-	}
-
-	// A claim that is neither supported nor inferred names its bullet.
-	out.Truth.Entries[1].Unapproved = 1
-	out.Truth.Bullets[1].Class = "dropped"
-	r = scoreOffer(tinyOffer(), out, tinyLedger(), 4.0)
-	if r.Metrics["unapproved"] != 1 || !strings.Contains(strings.Join(r.Kill, "\n"), "unapproved: [acme]") {
-		t.Errorf("unapproved %v, kill %q", r.Metrics["unapproved"], r.Kill)
 	}
 }
 
@@ -260,39 +203,12 @@ func TestPageHas(t *testing.T) {
 	}
 }
 
-// ── kill rule ───────────────────────────────────────────────────────────────
-
-func TestKillRule(t *testing.T) {
-	clean := e3Result{Offer: "001", Metrics: map[string]float64{"unapproved": 0, "entity_violations": 0}}
-	var out bytes.Buffer
-	if code := killRule(&out, []e3Result{clean, {Offer: "002", Err: "boom"}}); code != 0 || !strings.Contains(out.String(), "kill rule: clear") {
-		t.Errorf("code %d\n%s", code, out.String())
-	}
-
-	bad := e3Result{
-		Offer: "012", Company: "Acme", Metrics: map[string]float64{"unapproved": 0, "entity_violations": 2},
-		Kill: []string{"entity: unrecorded term Kubernetes, Helm\n        shipped:  the shipped line"},
-	}
-	out.Reset()
-	if code := killRule(&out, []e3Result{clean, bad}); code != 1 {
-		t.Errorf("code %d", code)
-	}
-	for _, want := range []string{"KILL: offer 012 (Acme)", "entity_violations 2", "Kubernetes, Helm", "the shipped line"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("missing %q in\n%s", want, out.String())
-		}
-	}
-	if strings.Contains(out.String(), "kill rule: clear") {
-		t.Error("cleared a breach")
-	}
-}
-
 // ── resume ──────────────────────────────────────────────────────────────────
 
 func fakeRunner(t *testing.T, calls map[string]int) *e3Runner {
 	return &e3Runner{
-		arm: "adapt", led: tinyLedger(), inferMin: 4, keyL: "L1", keyP: "P1",
-		path: filepath.Join(t.TempDir(), "cache", "e3-adapt.json"), log: &bytes.Buffer{},
+		arm: "verbatim", led: tinyLedger(), keyL: "L1",
+		path: filepath.Join(t.TempDir(), "cache", "e3-verbatim.json"), log: &bytes.Buffer{},
 		offer: func(id string) (offer, error) {
 			if id == "404" {
 				return offer{}, fmt.Errorf("no report %s", id)
@@ -349,15 +265,15 @@ func TestResume(t *testing.T) {
 	b, err := os.ReadFile(r.path)
 	must(t, err)
 	must(t, json.Unmarshal(b, &f))
-	if g, ok := f.get("001"); !ok || g.Page == "" || g.Arm != "adapt" || g.Ledger != "L1" {
+	if g, ok := f.get("001"); !ok || g.Page == "" || g.Arm != "verbatim" || g.Ledger != "L1" {
 		t.Errorf("results file: %+v", g)
 	}
 
-	// A new ledger or prompt hash invalidates; --aa needs the second run too.
-	r.keyP = "P2"
+	// A new ledger hash invalidates; --aa needs the second run too.
+	r.keyL = "L2"
 	r.do([]string{"001"})
 	if calls["001"] != 2 {
-		t.Errorf("a changed prompt hash must rerun: %v", calls)
+		t.Errorf("a changed ledger hash must rerun: %v", calls)
 	}
 	r.aa = true
 	r.do([]string{"001"})
@@ -373,56 +289,18 @@ func TestResume(t *testing.T) {
 	}
 }
 
-func TestReportPairsAgainstBaseline(t *testing.T) {
+func TestReport(t *testing.T) {
 	mk := func(id string, lf float64, aa float64) e3Result {
-		return e3Result{Offer: id, Metrics: map[string]float64{"front_load": lf}, B: map[string]float64{"front_load": aa}, AdaptS: 30}
+		return e3Result{Offer: id, Metrics: map[string]float64{"front_load": lf}, B: map[string]float64{"front_load": aa}}
 	}
-	base := []e3Result{mk("001", 0.2, 0.2), mk("002", 0.4, 0.4)}
-	rs := []e3Result{mk("001", 0.5, 0.5), mk("002", 0.7, 0.7), {Offer: "003", Err: "x"}}
+	rs := []e3Result{mk("001", 0.5, 0.4), mk("002", 0.7, 0.7), {Offer: "003", Err: "x"}}
 	var out bytes.Buffer
-	report(&out, "adapt", rs, base)
+	report(&out, "verbatim", rs)
 	s := out.String()
-	for _, want := range []string{"1 FAILED", "+0.300", "within the 200 s", "must_have_evidence", "n/a (needs judge)", "beyond floor"} {
+	for _, want := range []string{"gate tailor — verbatim, 2 offer(s), 1 FAILED", "003    FAILED: x",
+		"front_load               0.600  ± 0.050, max 0.100", "must_have_evidence   n/a (needs judge)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}
-	}
-}
-
-func TestE3Verdict(t *testing.T) {
-	text := "Ran the platform on AWS from Terraform and GitHub Actions"
-	led := &ledger.Ledger{Entries: []ledger.Entry{{ID: "x", Bullets: []ledger.Bullet{
-		{Text: text, Framings: []ledger.Framing{{Phrase: "DevOps", Approved: true}}},
-	}}}}
-	m := func(boolean float64) map[string]float64 {
-		return map[string]float64{"boolean_pass": boolean, "one_page": 1, "keep_rate": 1, "front_load": 0.3, "exp_starved": 0}
-	}
-	base := []e3Result{
-		{Offer: "1", Page: "Work\n • " + text + "\n", BooleanMissing: []string{"DevOps"}, Metrics: m(0)},
-		{Offer: "2", Page: "Work\n • something else\n", BooleanMissing: []string{"DevOps"}, Metrics: m(0)},
-		{Offer: "3", Page: "Work\n", Metrics: m(1)},
-	}
-	run := func(rs []e3Result) string {
-		var b strings.Builder
-		e3Verdict(&b, rs, base, led)
-		return b.String()
-	}
-	out := run([]e3Result{{Offer: "1", Metrics: m(1)}, {Offer: "2", Metrics: m(0)}, {Offer: "3", Metrics: m(1)}})
-	for _, want := range []string{"PASS  primary", "1 recovered of 1 recoverable, 0 lost", "PASS  safety", "PASS  no regress", "verdict: met"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q in:\n%s", want, out)
-		}
-	}
-	// Recovering one and losing another is no gain.
-	out = run([]e3Result{{Offer: "1", Metrics: m(1)}, {Offer: "2", Metrics: m(0)}, {Offer: "3", Metrics: m(0)}})
-	if !strings.Contains(out, "FAIL  primary") || !strings.Contains(out, "verdict: NOT MET") {
-		t.Errorf("a lost offer passed:\n%s", out)
-	}
-	// A page that grew onto a second page is a regression whatever it gained.
-	two := m(1)
-	two["one_page"] = 0
-	out = run([]e3Result{{Offer: "1", Metrics: two}, {Offer: "2", Metrics: m(0)}, {Offer: "3", Metrics: m(1)}})
-	if !strings.Contains(out, "FAIL  no regress  one_page") {
-		t.Errorf("a two-page CV passed:\n%s", out)
 	}
 }

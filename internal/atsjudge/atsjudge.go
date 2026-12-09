@@ -1,8 +1,8 @@
-// Package atsjudge is the ATS simulator of docs/PRD-TAILORING-REWORK.md §8.1.
-// Workday documents its screen as one question per qualification: does the CV
-// show it, and which of them is every basic one. This asks that question once
-// per qualification of the posting's evidence table, of a model that is not the
-// writer, and checks every answer in code.
+// Package atsjudge is the ATS simulator `gate ats` runs. Workday documents its
+// screen as one question per qualification: does the CV show it, and which of
+// them is every basic one. This asks that question once per qualification of
+// the posting's evidence table, of a model from outside the pipeline's own
+// family, and checks every answer in code.
 //
 // The model's verdict is not trusted on its own. It must quote the CV, and a
 // "met" or "partly" whose quote is not in the CV is counted as unmet, because a
@@ -30,7 +30,7 @@ import (
 	"github.com/dsk1ra/snipe-cli/internal/state"
 )
 
-// DefaultModel is the other-family model installed next to the Qwen3 writer.
+// DefaultModel is a model from outside the pipeline's Qwen family.
 const DefaultModel = "gemma3:4b-it-q8_0"
 
 // numCtx is fixed so the same prompt is the same request on every run: a one
@@ -69,7 +69,7 @@ type Qual struct {
 }
 
 // QualsFromRows reads the qualifications off stage 2's rows, so there is one
-// parser of the evidence table (adapt.RowsFromReport).
+// parser of the evidence table (cvselect.ExtractBlockB).
 func QualsFromRows(rows []phase2.Row) []Qual {
 	out := make([]Qual, len(rows))
 	for i, r := range rows {
@@ -115,8 +115,8 @@ type Result struct {
 type Options struct {
 	Model string // DefaultModel when empty
 	// AllowSameFamily lets the judge be a Qwen model or one of the snipe-*
-	// Modelfiles, which are all Qwen. The writer is Qwen3, and a model grades
-	// its own family's prose kindly.
+	// Modelfiles. The pipeline runs on those, and a model grades its own
+	// family's output kindly.
 	AllowSameFamily bool
 	// NoThink sends think:false. A model that does not think may reject it, so
 	// it is off unless the caller knows the model reasons.
@@ -156,14 +156,14 @@ func CachePath(cacheDir, model string) string {
 	return filepath.Join(cacheDir, "atsjudge-"+strings.NewReplacer(":", "_", "/", "_").Replace(model)+".json")
 }
 
-// New refuses a model of the writer's family and loads the cache.
+// New refuses a model of the pipeline's own family and loads the cache.
 func New(ol *ollama.Client, cacheDir string, o Options) (*Judge, error) {
 	if o.Model == "" {
 		o.Model = DefaultModel
 	}
 	m := strings.ToLower(o.Model)
 	if (strings.HasPrefix(m, "qwen") || strings.HasPrefix(m, "snipe-")) && !o.AllowSameFamily {
-		return nil, fmt.Errorf("atsjudge: %s is in the writer's family (Qwen3); a judge grading its own family's prose is the self-preference PRD §10 rules out. Pick another family, or pass --allow-same-family to override", o.Model)
+		return nil, fmt.Errorf("atsjudge: %s is in the pipeline's own family (Qwen, snipe-*), and a judge grades its own family's output kindly. Pick another family, or pass --allow-same-family to override", o.Model)
 	}
 	j := &Judge{OL: ol, Model: o.Model, opt: o, path: CachePath(cacheDir, o.Model), cache: map[string]cached{}}
 	if b, err := os.ReadFile(j.path); err == nil {

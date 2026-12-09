@@ -1,6 +1,6 @@
-// Package ledger is the fact ledger of docs/PRD-TAILORING-REWORK.md §6.1: every
-// claim cv.md makes, entry by entry, plus the generalisations the user has
-// approved. It is the only place the pipeline learns what the user can claim.
+// Package ledger is the fact ledger: every claim cv.md makes, entry by entry,
+// with the technologies and figures each one names. Phase 1's stack cap reads
+// the technologies, and the user approves or rejects each fact in the TUI.
 package ledger
 
 // Ledger is batch/state/cv-ledger.json. It carries approvals, so it lives in
@@ -20,15 +20,10 @@ type Entry struct {
 }
 
 type Bullet struct {
-	Hash     string    `json:"hash"` // sha1 of Text; the key approvals hang on
-	Text     string    `json:"text"`
-	Render   *bool     `json:"render,omitempty"` // nil = true; false for article-digest lines
-	Facts    []Fact    `json:"facts"`
-	Framings []Framing `json:"framings,omitempty"`
-	// FramedAt is the day the framings pass last looked at this exact text. It
-	// is what makes the pass skip a bullet that came out with no proposals; the
-	// hash already resets it when the bullet is edited.
-	FramedAt string `json:"framed_at,omitempty"`
+	Hash   string `json:"hash"` // sha1 of Text; the key approvals hang on
+	Text   string `json:"text"`
+	Render *bool  `json:"render,omitempty"` // nil = true; false for article-digest lines
+	Facts  []Fact `json:"facts"`
 }
 
 type Fact struct {
@@ -37,14 +32,5 @@ type Fact struct {
 	Entities []string `json:"entities,omitempty"`
 	Figures  []string `json:"figures,omitempty"`
 	MustKeep bool     `json:"must_keep,omitempty"`
-	Source   string   `json:"source,omitempty"`   // "" = cv.md, "inferred" = approved inference
-	Approved string   `json:"approved,omitempty"` // "<posting>@<date>" for inferred facts
-	Status   string   `json:"status,omitempty"`   // "" = pending review, "approved", "rejected"
-}
-
-type Framing struct {
-	Phrase   string   `json:"phrase"`
-	From     []string `json:"from"` // fact ids
-	Approved bool     `json:"approved"`
-	Rejected bool     `json:"rejected,omitempty"`
+	Status   string   `json:"status,omitempty"` // "" = pending review, "approved", "rejected"
 }
