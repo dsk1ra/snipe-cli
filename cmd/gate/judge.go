@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase3"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/rank"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase3"
 )
 
 // gate judge measures the Phase 3 judge blend against plain cosine on a sheet
@@ -72,11 +72,11 @@ var boldMark = regexp.MustCompile(`\*\*`)
 func cvEntries(cv string) []cvEntry {
 	var out []cvEntry
 	for _, name := range []string{"Experience", "Projects"} {
-		for _, s := range cvselect.ParseSections(cv) {
+		for _, s := range rank.ParseSections(cv) {
 			if s.Name != name {
 				continue
 			}
-			for _, e := range cvselect.ParseEntries(s.Lines).Entries {
+			for _, e := range rank.ParseEntries(s.Lines).Entries {
 				var head []string
 				for _, h := range e.Head {
 					head = append(head, strings.TrimSpace(boldMark.ReplaceAllString(h, "")))
@@ -330,7 +330,7 @@ func judgeScore(home, sheetPath string) error {
 		}
 		bl := map[string]float64{}
 		for k, v := range b {
-			bl[k] = v + cvselect.JudgeBlend*g[k]
+			bl[k] = v + rank.JudgeBlend*g[k]
 		}
 		base = append(base, pairAcc(b, bullets, c.Want))
 		blend = append(blend, pairAcc(bl, bullets, c.Want))
@@ -343,7 +343,7 @@ func judgeScore(home, sheetPath string) error {
 	for _, arm := range []struct {
 		name string
 		v    []float64
-	}{{fmt.Sprintf("cosine+judge %.2f", cvselect.JudgeBlend), blend}, {"judge alone", alone}} {
+	}{{fmt.Sprintf("cosine+judge %.2f", rank.JudgeBlend), blend}, {"judge alone", alone}} {
 		d := make([]float64, len(base))
 		w, l := 0, 0
 		for i := range base {

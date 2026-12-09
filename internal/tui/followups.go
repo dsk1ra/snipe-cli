@@ -12,9 +12,9 @@ import (
 	"charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/tracker"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/tracker"
 )
 
 // rejectGrace is how long a mis-keyed `r` stays recoverable. Nothing is written
@@ -45,7 +45,6 @@ type followupsTab struct {
 	due     []tracker.Due
 	cadence tracker.Cadence
 	idx     int
-	inList  bool
 	loadErr error
 
 	// pending rejections, by application number. A rejection is not written
@@ -135,43 +134,21 @@ func (f *followupsTab) Update(m tea.Msg) (bool, tea.Cmd) {
 	if !ok {
 		return false, nil
 	}
+	e, ok := f.current()
+	if !ok {
+		return false, nil
+	}
 	switch {
 	case key.Matches(k, f.keys.Down):
-		if !f.inList {
-			f.inList = true
-			f.idx = 0
-			return true, nil
-		}
 		if f.idx < len(f.due)-1 {
 			f.idx++
 		}
 		return true, nil
-
 	case key.Matches(k, f.keys.Up):
-		if !f.inList {
-			return false, nil
-		}
 		if f.idx > 0 {
 			f.idx--
-			return true, nil
 		}
-		f.inList = false // ↑ off the top steps back out
 		return true, nil
-
-	case key.Matches(k, f.keys.Out):
-		if !f.inList {
-			return false, nil
-		}
-		f.inList = false
-		return true, nil
-	}
-
-	if !f.inList {
-		return false, nil
-	}
-	e, ok := f.current()
-	if !ok {
-		return false, nil
 	}
 	switch {
 	case key.Matches(k, f.keys.Nudged):
@@ -293,17 +270,13 @@ func (f *followupsTab) openReport(e tracker.Due) tea.Cmd {
 }
 
 func (f *followupsTab) ShortHelp() []key.Binding {
-	if !f.inList {
-		return []key.Binding{f.keys.Down}
-	}
-	return []key.Binding{f.keys.Up, f.keys.Down, f.keys.Nudged, f.keys.Rejected, f.keys.Proceeded, f.keys.Undo, f.keys.Open}
+	return []key.Binding{f.keys.Up, f.keys.Down, f.keys.Open, f.keys.Nudged, f.keys.Rejected, f.keys.Proceeded, f.keys.Undo}
 }
 
 func (f *followupsTab) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{f.keys.Up, f.keys.Down, f.keys.Out},
-		{f.keys.Nudged, f.keys.Rejected, f.keys.Proceeded},
-		{f.keys.Undo, f.keys.Open},
+		{f.keys.Up, f.keys.Down, f.keys.Open},
+		{f.keys.Nudged, f.keys.Rejected, f.keys.Proceeded, f.keys.Undo},
 	}
 }
 
@@ -320,12 +293,11 @@ func urgencyStyle(u tracker.Urgency) lipgloss.Style {
 }
 
 func (f *followupsTab) View() string {
-	head := styPaneHead.Render("Follow-ups") + "\n\n"
 	if f.loadErr != nil {
-		return head + styErr.Render(f.loadErr.Error())
+		return styErr.Render(f.loadErr.Error())
 	}
 	if len(f.due) == 0 {
-		return head + styDim.Render("nothing to follow up — every application is on schedule")
+		return styDim.Render("nothing to follow up — every application is on schedule")
 	}
 
 	var counts [4]int
@@ -339,9 +311,9 @@ func (f *followupsTab) View() string {
 		styDim.Render(fmt.Sprintf("%d cold", counts[tracker.Cold]))
 
 	var b strings.Builder
-	b.WriteString(head + counted + "\n\n")
-	// Two rows for the pane heading, two for the counts and its blank.
-	window := f.height - 4
+	b.WriteString(truncate(counted, f.width) + "\n\n")
+	// Two rows for the counts and the blank under them.
+	window := f.height - 2
 	if window < 1 {
 		window = 1
 	}
@@ -349,41 +321,68 @@ func (f *followupsTab) View() string {
 	if f.idx >= window {
 		start = f.idx - window + 1
 	}
-	for i := start; i < len(f.due) && i < start+window; i++ {
-		b.WriteString(f.rowView(f.due[i], f.inList && i == f.idx) + "\n")
+	end := min(start+window, len(f.due))
+	// Columns are measured over what is on screen, so scrolling can re-fit them,
+	// the way the queue does.
+	var dueW, sentW, statusW, labelW int
+	rows := make([][4]string, end-start)
+	for i := range rows {
+		rows[i] = rowParts(f.due[start+i])
+		dueW = max(dueW, lipgloss.Width(rows[i][1]))
+		sentW = max(sentW, lipgloss.Width(rows[i][2]))
+		statusW = max(statusW, lipgloss.Width(rows[i][3]))
+		labelW = max(labelW, lipgloss.Width(rows[i][0]))
+	}
+	// 10 is the margin, the tag and the gap after it; each column adds two for its gap.
+	rest := f.width - 10 - 2 - dueW - 2 - statusW
+	if sentW > 0 {
+		rest -= sentW + 2
+	}
+	labelW = max(min(labelW, rest), 12)
+	for i, r := range rows {
+		line := rowBar(start+i == f.idx, true) + f.tag(f.due[start+i]) + " "
+		if start+i == f.idx {
+			line += styRowOn.Render(truncate(r[0], labelW))
+		} else {
+			line += labelText(r[0], labelW)
+		}
+		line += strings.Repeat(" ", max(0, labelW-lipgloss.Width(r[0]))) + "  " + styDim.Render(pad(r[1], dueW)) + "  "
+		if sentW > 0 {
+			line += styDim.Render(pad(r[2], sentW)) + "  "
+		}
+		b.WriteString(truncate(line+styDim.Render(r[3]), f.width) + "\n")
 	}
 	return b.String()
 }
 
-func (f *followupsTab) rowView(d tracker.Due, focused bool) string {
-	tag := urgencyStyle(d.Urgency).Render(pad(d.Urgency.String(), 8))
+func (f *followupsTab) tag(d tracker.Due) string {
 	if _, ok := f.pending[d.App.Num]; ok {
-		tag = styErr.Render(pad("→reject", 8))
+		return styErr.Render(pad("→reject", 8))
 	}
+	return urgencyStyle(d.Urgency).Render(pad(d.Urgency.String(), 8))
+}
 
-	var when string
+// rowParts is the raw text of a row's label, due, sent and status columns.
+func rowParts(d tracker.Due) (p [4]string) {
+	p[0] = d.App.Role
+	if c := d.App.Company; c != "" && !strings.EqualFold(c, "unknown") {
+		p[0] = c + " — " + d.App.Role
+	}
 	switch {
 	case d.Urgency == tracker.Cold:
-		when = "no more follow-ups"
+		p[1] = "no more follow-ups"
 	case d.DaysUntilNext < 0:
-		when = fmt.Sprintf("due %dd ago", -d.DaysUntilNext)
+		p[1] = fmt.Sprintf("due %dd ago", -d.DaysUntilNext)
 	case d.DaysUntilNext == 0:
-		when = "due today"
+		p[1] = "due today"
 	default:
-		when = fmt.Sprintf("due in %dd", d.DaysUntilNext)
+		p[1] = fmt.Sprintf("due in %dd", d.DaysUntilNext)
 	}
-	nudges := ""
 	if d.FollowupCount > 0 {
-		nudges = fmt.Sprintf(" ·%d sent", d.FollowupCount)
+		p[2] = fmt.Sprintf("%d sent", d.FollowupCount)
 	}
-	tail := styDim.Render(fmt.Sprintf("%s%s · %s", when, nudges, d.App.Status))
-
-	room := f.width - lipgloss.Width(tag) - lipgloss.Width(tail) - 4
-	label := truncate(d.App.Company+" — "+d.App.Role, room)
-	if focused {
-		label = styFocused.Render(label)
-	}
-	return fmt.Sprintf(" %s %s  %s", tag, label, tail)
+	p[3] = d.App.Status
+	return p
 }
 
 func max(a, b int) int {

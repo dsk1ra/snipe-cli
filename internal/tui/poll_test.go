@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // The gate rests on one property of how this tree is written: a commit is a

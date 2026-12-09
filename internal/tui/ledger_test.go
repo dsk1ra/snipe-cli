@@ -7,13 +7,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/ledger"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/ledger"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // ledgerFixture is a ledger small enough to read: two entries, the first bullet
-// cut into cumulative facts the way the real one is, a framing on the second.
+// cut into cumulative facts the way the real one is.
 func ledgerFixture() *ledger.Ledger {
 	const b1 = "Cut developer environment setup from 2 hours to 30 minutes for an 800-student cohort by rewriting the Java, C++ and Python guides"
 	return &ledger.Ledger{CVHash: "h", Entries: []ledger.Entry{
@@ -28,13 +28,13 @@ func ledgerFixture() *ledger.Ledger {
 			{Hash: "b2", Text: "Recovered 31% of failed renewals with automated dunning", Facts: []ledger.Fact{
 				{ID: "ubwis/1a", Text: "Recovered 31% of failed renewals", Figures: []string{"31%"}, Status: "approved"},
 				{ID: "ubwis/1b", Text: "with automated dunning", Entities: []string{"dunning"}},
-			}, Framings: []ledger.Framing{{Phrase: "billing automation", From: []string{"ubwis/1a", "ubwis/1b"}}}},
+			}},
 		}},
 	}}
 }
 
 // openLedgerTab saves the fixture where the layout says and opens the screen the
-// way L does.
+// way g does.
 func openLedgerTab(t *testing.T) (*queueTab, paths.Layout) {
 	t.Helper()
 	home := t.TempDir()
@@ -44,9 +44,9 @@ func openLedgerTab(t *testing.T) (*queueTab, paths.Layout) {
 	}
 	q := newQueueTab(l, state.NewCache(), config.Goals{})
 	q.setSize(100, 30)
-	lpress(t, q, "L")
+	lpress(t, q, "g")
 	if q.ledger == nil {
-		t.Fatal("L did not open the screen")
+		t.Fatal("g did not open the screen")
 	}
 	return q, l
 }
@@ -95,7 +95,7 @@ func TestLedgerProgressAndOpensOnFirstPending(t *testing.T) {
 	}
 	view := stripANSI(q.View())
 	for _, want := range []string{"1/5 reviewed", "Teaching Assistant - Edinburgh Napier University", "bullet 1/1",
-		"1 2 hours · 2 30 minutes", "yes — every rewrite keeps it", "1 framing(s) to decide"} {
+		"1 2 hours · 2 30 minutes", "must keep yes"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view lacks %q:\n%s", want, view)
 		}
@@ -227,29 +227,29 @@ func TestLedgerMustKeepAndSkip(t *testing.T) {
 	}
 
 	// 1a is pending, so tab walks pending facts only: 1a → 1b → 1c → ubwis/1b
-	// (ubwis/1a is approved) → the framing → round to 1a.
+	// (ubwis/1a is approved) → round to 1a.
 	var seen []int
-	for range 5 {
+	for range 4 {
 		lpress(t, q, "tab")
 		seen = append(seen, q.ledger.cur)
 	}
-	if want := []int{1, 2, 4, 5, 0}; !equalInts(seen, want) {
+	if want := []int{1, 2, 4, 0}; !equalInts(seen, want) {
 		t.Errorf("tab visited %v, want %v", seen, want)
 	}
 	lpress(t, q, "shift+tab")
-	if q.ledger.cur != 5 {
-		t.Errorf("shift+tab went to %d, want 5", q.ledger.cur)
+	if q.ledger.cur != 4 {
+		t.Errorf("shift+tab went to %d, want 4", q.ledger.cur)
 	}
 	// j and k move one item at a time, decided or not.
 	lpress(t, q, "k")
 	lpress(t, q, "k")
-	if q.ledger.cur != 3 {
-		t.Errorf("k k from 5 landed on %d", q.ledger.cur)
+	if q.ledger.cur != 2 {
+		t.Errorf("k k from 4 landed on %d", q.ledger.cur)
 	}
 	lpress(t, q, "j")
 	lpress(t, q, "down")
 	lpress(t, q, "down")
-	if q.ledger.cur != 5 {
+	if q.ledger.cur != 4 {
 		t.Errorf("moving down stopped at %d", q.ledger.cur)
 	}
 }
@@ -266,34 +266,17 @@ func equalInts(a, b []int) bool {
 	return true
 }
 
-func TestLedgerFramingsAndFlagged(t *testing.T) {
-	q, l := openLedgerTab(t)
-	lpress(t, q, "shift+tab") // wraps to the framing, the last pending item
-	if !q.ledger.pos[q.ledger.cur].framing {
-		t.Fatal("did not land on the framing")
-	}
-	if v := stripANSI(q.View()); !strings.Contains(v, "billing automation") {
-		t.Errorf("framing not shown:\n%s", v)
-	}
-	lpress(t, q, "e") // facts only: nothing to edit on a framing
-	if q.ledger.capturing() {
-		t.Error("e opened the field on a framing")
-	}
-	lpress(t, q, "x")
-	if fr := reload(t, l).Entries[1].Bullets[0].Framings[0]; !fr.Rejected || fr.Approved {
-		t.Errorf("framing after x: %+v", fr)
-	}
-	lpress(t, q, "f") // a rejected framing is flagged too
-	if !q.ledger.pos[q.ledger.cur].framing {
-		t.Errorf("f went to %d", q.ledger.cur)
-	}
-	lpress(t, q, "a")
-	if fr := reload(t, l).Entries[1].Bullets[0].Framings[0]; !fr.Approved || fr.Rejected {
-		t.Errorf("framing after a: %+v", fr)
+// f walks to the facts rejected or edited this session.
+func TestLedgerFlagged(t *testing.T) {
+	q, _ := openLedgerTab(t)
+	lpress(t, q, "x") // rejects napier/1a and moves on
+	lpress(t, q, "f")
+	if q.ledger.cur != 0 {
+		t.Errorf("f went to %d, want the rejected fact 0", q.ledger.cur)
 	}
 }
 
-// Keys at the root's level: L opens, esc and q close, and q keeps its meaning of
+// Keys at the root's level: g opens, esc and q close, and q keeps its meaning of
 // quit only once the screen is gone.
 func TestLedgerKeys(t *testing.T) {
 	q, _ := openLedgerTab(t)
@@ -301,7 +284,7 @@ func TestLedgerKeys(t *testing.T) {
 	if q.ledger != nil {
 		t.Error("esc did not close the screen")
 	}
-	lpress(t, q, "L")
+	lpress(t, q, "g")
 	lpress(t, q, "q")
 	if q.ledger != nil {
 		t.Error("q did not close the screen")
@@ -309,7 +292,7 @@ func TestLedgerKeys(t *testing.T) {
 	if handled, _ := q.Update(keyMsg("q")); handled {
 		t.Error("q with the screen closed should fall through to quit")
 	}
-	lpress(t, q, "L")
+	lpress(t, q, "g")
 	if handled, _ := q.Update(keyMsg("ctrl+c")); handled {
 		t.Error("ctrl+c must never be trapped")
 	}
@@ -327,7 +310,7 @@ func TestLedgerMissingFile(t *testing.T) {
 	l := paths.Layout{Home: home, Code: home}
 	q := newQueueTab(l, state.NewCache(), config.Goals{})
 	q.setSize(100, 30)
-	_, cmd := q.Update(keyMsg("L"))
+	_, cmd := q.Update(keyMsg("g"))
 	_, cmd = q.Update(cmd())
 	if e, ok := cmd().(msg); !ok || !e.isErr {
 		t.Fatal("a missing ledger said nothing")
@@ -352,8 +335,8 @@ func TestLedgerView(t *testing.T) {
 }
 
 // A terminal that reports keys without their text sends shift+l for L, and
-// one that drops the modifier sends l, which is next tab. g is the key that
-// survives both.
+// one that drops the modifier sends l, which is next tab — as does Caps Lock,
+// which asUS folds. g is the key that survives all three.
 func TestLedgerOpensOnG(t *testing.T) {
 	for _, k := range []tea.KeyPressMsg{keyMsg("g"), {Code: 'l', Mod: tea.ModShift}} {
 		home := t.TempDir()

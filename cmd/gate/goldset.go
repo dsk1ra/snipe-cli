@@ -12,12 +12,12 @@ import (
 	"strings"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/embed"
-	"github.com/dsk1ra/snipe-cli/internal/fit"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase2"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/rank"
+	"github.com/dsk1ra/snipe-cli/internal/llm/embed"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/caps"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase2"
 )
 
 // The Phase 2 evidence gold set.
@@ -26,7 +26,7 @@ import (
 // oracle". That question cannot see a retrieval defect both implementations share, and
 // they shared one: a Skills or Education catalogue line was rank-1 for 44% of
 // real requirements, took two of the three candidate slots on 17.8% of them and
-// all three on 3.2% — evidence fit.Catalogue caps at Transferable before the
+// all three on 3.2% — evidence caps.Catalogue caps at Transferable before the
 // grader reads it. Both implementations agreed perfectly while doing it.
 //
 // So this gate asks the other question — does retrieval agree with a human —
@@ -138,7 +138,7 @@ func recentReports(l paths.Layout, n int) ([]string, error) {
 		if err != nil {
 			continue
 		}
-		if len(cvselect.ExtractBlockBRequirements(string(b))) > 0 {
+		if len(rank.ExtractBlockBRequirements(string(b))) > 0 {
 			out = append(out, name)
 		}
 	}
@@ -146,7 +146,7 @@ func recentReports(l paths.Layout, n int) ([]string, error) {
 }
 
 // rank returns both rankers' picks for one query, as atom indices into index.
-func rank(q []float64, index []embed.Atom, k int) (before, after []int, err error) {
+func rankAtoms(q []float64, index []embed.Atom, k int) (before, after []int, err error) {
 	byText := map[string]int{}
 	for i, a := range index {
 		byText[a.Text] = i
@@ -165,7 +165,7 @@ func rank(q []float64, index []embed.Atom, k int) (before, after []int, err erro
 	}
 	var demo, catalogue []embed.Atom
 	for _, a := range index {
-		if fit.Catalogue(a.Source) {
+		if caps.Catalogue(a.Source) {
 			catalogue = append(catalogue, a)
 		} else {
 			demo = append(demo, a)
@@ -322,7 +322,7 @@ func goldsetSheet(home string, n int, prior string, remap bool) int {
 		if err != nil {
 			continue
 		}
-		reqs := cvselect.ExtractBlockBRequirements(string(raw))
+		reqs := rank.ExtractBlockBRequirements(string(raw))
 		if len(reqs) > 6 {
 			reqs = reqs[:6] // six is enough per offer, and the sheet has to stay tickable
 		}
@@ -333,7 +333,7 @@ func goldsetSheet(home string, n int, prior string, remap bool) int {
 		}
 		fmt.Fprintf(&b, "---\n\n## %s\n\n", name)
 		for i, r := range reqs {
-			before, after, err := rank(vecs[i], index, poolK)
+			before, after, err := rankAtoms(vecs[i], index, poolK)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 2
@@ -503,7 +503,7 @@ func goldsetScore(home, sheet string, facts bool) int {
 				t.hits++
 				any = true
 			}
-			if fit.Catalogue(index[id].Source) {
+			if caps.Catalogue(index[id].Source) {
 				t.catSlots++
 			}
 		}
@@ -522,7 +522,7 @@ func goldsetScore(home, sheet string, facts bool) int {
 	at := make([]struct{ before, after tally }, prodK+1)
 	for k := 1; k <= prodK; k++ {
 		for i, c := range marked {
-			b, a, err := rank(vecs[i], index, k)
+			b, a, err := rankAtoms(vecs[i], index, k)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 2

@@ -1,4 +1,4 @@
-# hero.tape — the ~35 s loop that goes at the top of the README.
+# hero.tape — the ~31 s loop that goes at the top of the README.
 #
 #   bash demo/record.sh hero
 #
@@ -32,31 +32,24 @@ Show
 #> Every offer you have scanned, scored against your CV, on one screen
 Sleep 3500ms
 
-# tab from nothing focused lands in the JD box, which is where a paste has to go
+# i focuses the composer line. VHS types a Paste key by key with no paste markers,
+# so the field has to have the keyboard first or the text is read as hotkeys.
 #> Paste a job description
-Tab
+Type "i"
 Sleep 600ms
 Copy "Senior Backend Engineer at Helix Systems — Remote (EU). We run the settlement platform behind 40M transactions a day. You will own services written in Go and Java, deployed to Kubernetes on AWS, and the event pipeline (Kafka) that feeds them. What we are looking for: 5+ years building distributed backend systems; strong Go or JVM; Postgres and schema design under load; gRPC and REST API design; Terraform, CI/CD, observability (Prometheus, OpenTelemetry). Nice to have: Rust, event sourcing, payments or clearing domain experience. We offer EUR 95,000-120,000 depending on level, equity, and a hardware budget."
 Paste
 Sleep 2s
-#> Enter through the URL and Add to queue — the run starts on its own
+#> Enter adds it to the queue. Adding does not start a run
 Enter
-Copy "https://careers.helix.example.com/jobs/senior-backend-engineer-8821"
-Paste
-Sleep 1500ms
-Enter
-Sleep 600ms
-Enter
-Sleep 2500ms
-#> Locally: pre-score → full evaluation → a CV tailored to the posting
-Sleep 5s
+Sleep 2s
+#> r runs it: pre-score, full evaluation, a CV tailored to the posting
+Type "r"
+Sleep 6s
 #> 5.0 — report written, one-page PDF in output/
 Sleep 3s
 
 #> a marks it applied · the tracker row and the follow-up clock follow
-Tab
-Tab
-Sleep 800ms
 Type "a"
 Sleep 3s
 
@@ -66,7 +59,7 @@ Sleep 3500ms
 #> Who is owed a nudge, worked out from the tracker
 Type "3"
 Sleep 3500ms
-#> Local models, local files. Nothing leaves the machine.
+#> Local models, local files. Your CV never leaves the machine
 Type "1"
 Sleep 3s
 Type "q"

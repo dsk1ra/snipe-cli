@@ -11,29 +11,26 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/adapt"
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/fill"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase3"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/fill"
+	"github.com/dsk1ra/snipe-cli/internal/cv/rank"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase3"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 	"github.com/dsk1ra/snipe-cli/internal/text"
 )
 
-// gate tailor is E0 of docs/PRD-TAILORING-REWORK.md: the §8.1 suite, in Go, on
-// a fixed sample of offers, over the TEXT OF THE RENDERED PDF (benchmark rule
-// 11 — the bench scores the document production prints, not the JSON that fed
-// it). Paired, with an A/A floor so a later arm's delta can be read against the
-// noise of the measurement itself.
+// gate tailor renders the shipped Phase 3 page for a fixed sample of offers and
+// measures the TEXT OF THE RENDERED PDF (benchmark rule 11 — the bench scores
+// the document production prints, not the JSON that fed it). With --aa every
+// offer runs twice, and the A/A floor is the noise a change has to beat.
 //
 // A metric is computed when na is empty; otherwise the table prints na in its
 // place. Values live in e3Result.Metrics by name, and a metric with nothing to
 // measure on an offer (no must-have the ledger supports, say) is absent, not 0.
-// tailor_e3.go computes them and runs the E3 loop.
+// tailor_e3.go computes them and runs the loop.
 type metric struct {
 	name string
 	na   string // what the table says in place of a number
@@ -46,17 +43,10 @@ var suite = []metric{
 	{name: "lines"},
 	{name: "exp_starved"},
 	{name: "front_load"},
-	{name: "shape_rejects"},
-	{name: "rewrite_rate"},
-	{name: "supported_share"},
-	{name: "inferred_share"},
-	{name: "unapproved"},
-	{name: "entity_violations"},
 	{name: "keep_rate"},
 	{name: "term_parity"},
 	{name: "boolean_pass"},
 	{name: "must_have_evidence", na: needsJudge},
-	{name: "pairwise_pref", na: needsJudge},
 }
 
 func b2f(b bool) float64 {
@@ -66,7 +56,7 @@ func b2f(b bool) float64 {
 	return 0
 }
 
-// offer is everything an arm may read about one posting.
+// offer is everything a run may read about one posting.
 type offer struct {
 	ID      string // zero-padded report number
 	Report  string
@@ -78,28 +68,15 @@ type offer struct {
 	Reqs    []string // Block B, or the cleaned posting when the report has none
 }
 
-// armOut is what an arm hands back for one offer: the text of its PDF, and what
-// the metrics need to read it against the ledger.
+// armOut is what a render hands back for one offer: the text of its PDF, and
+// what the metrics need to read it against the ledger.
 type armOut struct {
-	Page      string
-	Selected  []string         // the selected lines as cv.md has them, before any rewrite
-	Truth     *adapt.TruthFile // nil for verbatim, and when adapt fell back to it
-	Stats     *adapt.Stats     // the rewrite call's counts; nil when none ran
-	AdaptWall time.Duration    // Tailor.Adapt alone: plan, rewrite, verify, select
-	Fallback  bool             // adapt was asked for and shipped verbatim
+	Page     string
+	Selected []string // the selected lines, as cv.md has them
 }
 
-// Arm renders one offer.
+// Arm renders one offer. Tests swap in a fake.
 type Arm func(o offer) (armOut, error)
-
-// arms are the registered arms, built once the CV and home are known.
-// "adapt" is E3's arm: the same selection and render as verbatim, with the
-// lines rewritten through phase3.Tailor.Adapt, the code --writer adapt runs.
-var arms = map[string]func(*tailorEnv) Arm{
-	"verbatim": (*tailorEnv).verbatim,
-	"adapt":    (*tailorEnv).adapt,
-	"grow":     (*tailorEnv).grow,
-}
 
 // ── pure: metrics from text ─────────────────────────────────────────────────
 
@@ -420,7 +397,7 @@ func (e *tailorEnv) offer(id string) (offer, error) {
 	if ev := state.NewCache().Eval(e.l.Evals(), row.ID); ev != nil {
 		o.Role, o.Score, o.Company = ev.Role, ev.Score, ev.Company
 	}
-	o.Reqs = cvselect.ExtractBlockBRequirements(string(rep))
+	o.Reqs = rank.ExtractBlockBRequirements(string(rep))
 	if len(o.Reqs) == 0 {
 		o.Reqs = []string{text.CleanJD(o.JD, 1500)}
 	}
@@ -444,49 +421,18 @@ func findRow(rows map[int]state.Row, reportNum string) (state.Row, bool) {
 // verbatim is the shipped Phase 3 path: score, select, render through the
 // density ladder, then read the PDF back. Same calls as Tailor.compile — that
 // one is unexported and also writes into the output folder.
-func (e *tailorEnv) verbatim() Arm { return e.arm(false) }
-
-// adapt is verbatim with the selected lines rewritten between select and render.
-// Without a checkpoint nothing is cached, and without Queue the home's ledger
-// is not written to.
-func (e *tailorEnv) adapt() Arm { return e.arm(true) }
-
-// grow is adapt with Tailor.FramingGrow: a line may take one more rendered line
-// to add an approved framing a must-have asks for, and the density ladder pays
-// for it elsewhere on the page.
-func (e *tailorEnv) grow() Arm {
-	e.t.FramingGrow = true
-	return e.arm(true)
-}
-
-func (e *tailorEnv) arm(adapted bool) Arm {
+func (e *tailorEnv) verbatim() Arm {
 	return func(o offer) (armOut, error) {
 		ctx := context.Background()
 		score, err := e.t.ScoreBullets(ctx, o.Reqs)
 		if err != nil {
 			return armOut{}, err
 		}
-		content := e.t.Build(score, o.JD)
-		out := armOut{Selected: phase3.ContentBullets(content)}
-		if adapted {
-			// A fallback to verbatim prints its reason, and the metrics then read
-			// as verbatim's; the table cannot tell, so Fallback and the log have to.
-			var st adapt.Stats
-			t0 := time.Now()
-			content, out.Truth, err = e.t.Adapt(ctx, nil, phase3.AdaptJob{
-				Report: o.ID, Score: o.Score, JD: o.JD, Content: content,
-				Rows: adapt.RowsFromReport(o.Text), Terms: phase3.PostingTerms(nil, o.Text),
-				Stats: &st,
-			})
-			out.AdaptWall = time.Since(t0)
-			if err != nil {
-				return armOut{}, err
-			}
-			out.Fallback = out.Truth == nil
-			if st.Rejects != nil {
-				out.Stats = &st
-			}
+		content, err := e.t.BuildFit(ctx, score, o.JD, o.Role, e.tpl)
+		if err != nil {
+			return armOut{}, err
 		}
+		out := armOut{Selected: phase3.ContentBullets(content)}
 		var approved []string
 		for _, forms := range e.cfg.Aliases {
 			approved = append(approved, forms...)
@@ -496,6 +442,7 @@ func (e *tailorEnv) arm(adapted bool) Arm {
 			Template: e.tpl, CV: fill.ParseCV(e.cfg.CVRaw), Content: content,
 			Candidate: e.cfg.Candidate, CVText: e.cfg.CVRaw, JDText: o.JD,
 			TargetRole: o.Role, OutPath: pdf, Approved: approved,
+			Aliases: e.cfg.Aliases, Concepts: e.cfg.Concepts,
 		})
 		if err != nil {
 			return armOut{}, err

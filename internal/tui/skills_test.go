@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/aliases"
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/aliases"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // The skills screen end to end: an add reaches skills.yml and the block, a
@@ -19,6 +19,7 @@ func TestSkillsReview(t *testing.T) {
 	home := t.TempDir()
 	l := paths.Layout{Home: home, Code: home}
 	os.MkdirAll(l.JDs(), 0o755)
+	os.MkdirAll(filepath.Dir(l.CV()), 0o755)
 	os.WriteFile(l.CV(), []byte("# X\n\n## Skills\n\n**Backend:** Apache Kafka, Java\n**Cloud:** Terraform / Infrastructure as Code\n"), 0o644)
 	os.WriteFile(filepath.Join(l.JDs(), "7.txt"), []byte("We build on Kafka and Java, with IaC throughout."), 0o644)
 	aliases.Save(l.SkillSuggestions(), []aliases.Suggestion{
@@ -89,6 +90,7 @@ func TestQueueStale(t *testing.T) {
 	if queueStale(l) {
 		t.Fatal("no queue yet is not stale")
 	}
+	os.MkdirAll(filepath.Dir(l.CV()), 0o755)
 	os.WriteFile(l.CV(), []byte("cv"), 0o644)
 	aliases.Save(l.SkillSuggestions(), nil)
 	old := time.Now().Add(-time.Hour)

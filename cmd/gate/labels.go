@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/run"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/run"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // gate labels scores Phase 1 and Phase 2 against what the user said about the
@@ -31,7 +31,7 @@ import (
 //   - batch/state/{applied,skipped}.tsv. The user applied after seeing the score,
 //     so these favour whichever scorer was live. A guard, not a target.
 //   - Phase 2 as the reference for Phase 1, over every offer both scored. Phase 2
-//     has its own false gaps (batch/PHASE1-EXPERIMENT-LEDGER.md), so recall_good
+//     has its own false gaps (docs/ledgers/PHASE1-EXPERIMENT-LEDGER.md), so recall_good
 //     is the half to trust.
 func gateLabels(args []string) int {
 	var pos []string
@@ -298,4 +298,11 @@ func auc(pos, neg []float64) float64 {
 		}
 	}
 	return c / float64(len(pos)*len(neg))
+}
+
+func ratio(a, b int) float64 {
+	if b == 0 {
+		return 0
+	}
+	return float64(a) / float64(b)
 }

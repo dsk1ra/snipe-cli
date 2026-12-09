@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // The demo candidate. Everything the sandbox writes is invented, so the fixture
 // names its PDFs after this rather than after whoever built the recording. It
 // used to be a real name, which put a real person into a committed fixture.
-const demoCandidate = "A. Candidate"
+const demoCandidate = "Alex Candidate" // what the tapes type into the first-run form
 
-// demoCVFile mirrors the derivation in internal/phase3: spaces become dashes.
+// demoCVFile mirrors the derivation in internal/pipeline/phase3: spaces become dashes.
 func demoCVFile() string {
 	return strings.ReplaceAll(demoCandidate, " ", "-") + "-CV.pdf"
 }
@@ -257,6 +257,9 @@ func (g *gen) history() {
 			// within a day or two.
 			if h != nil && h.score >= 3.6 && g.r.Float64() < 0.55 {
 				appliedAt := at.Add(time.Duration(g.between(1, 40)) * time.Hour)
+				if appliedAt.After(g.now) { // last night's offers would land tomorrow
+					appliedAt = g.now
+				}
 				g.applied[h.id] = appliedAt
 				h.appliedOn = appliedAt.Format("2006-01-02")
 				g.tracker = append(g.tracker, h)
@@ -401,9 +404,14 @@ func (g *gen) board() {
 		recent = recent[len(recent)-14:]
 	}
 	live := map[*hist]bool{}
+	onBoard := map[string]bool{} // one line per company: four from one reads as a bug
 	for i := len(recent) - 1; i >= 0 && len(live) < len(plans); i-- {
-		p := plans[len(live)]
 		h := recent[i]
+		if onBoard[h.company] {
+			continue
+		}
+		onBoard[h.company] = true
+		p := plans[len(live)]
 		h.status, h.nudges = p.status, p.nudges
 		h.appliedOn = g.now.AddDate(0, 0, -p.age).Format("2006-01-02")
 		live[h] = true
@@ -486,13 +494,11 @@ func (g *gen) today() error {
 			writeArtifact(filepath.Join(g.l.Evals(), strconv.Itoa(id)+".json"), state.Artifact{
 				Status: state.P2Failed, Company: t.company, Role: t.role,
 				Error: "stage3 (judgment) failed after 2 attempts\n\n" +
-					"  model:    snipe-eval (14B, q4_K_M)\n" +
-					"  context:  8192 tokens\n" +
+					"  model:    snipe-eval (Qwen3 30B-A3B, q4_K_M)\n" +
+					"  context:  12288 tokens\n" +
 					"  last reply ended mid-object:\n\n" +
 					"    {\"company\":\"Orbital Freight\",\"role\":\"Backend Engineer\",\"cv_match\":4,\n" +
-					"     \"north_star\":4,\"red_flags_score\":5,\"score\":\n\n" +
-					"  The judgment stage is checkpointed, so a retry re-runs this call and\n" +
-					"  keeps the JD parse and the evidence table behind it.",
+					"     \"north_star\":4,\"red_flags_score\":5,\"score\":",
 			})
 			// Dated with the row so the failure sits in today's group.
 			_ = os.Chtimes(filepath.Join(g.l.Evals(), strconv.Itoa(id)+".json"), at, at)

@@ -6,16 +6,16 @@ import (
 	"os"
 	"strings"
 
-	"github.com/dsk1ra/snipe-cli/internal/embed"
-	"github.com/dsk1ra/snipe-cli/internal/fit"
-	"github.com/dsk1ra/snipe-cli/internal/ledger"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase2"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/ledger"
+	"github.com/dsk1ra/snipe-cli/internal/llm/embed"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/caps"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase2"
 )
 
 // goldsetFacts scores the same labels with stage 2 retrieving ledger facts
-// instead of bullets (PRD §5.2, E5). The labels are on bullets, so a retrieved
+// instead of bullets. The labels are on bullets, so a retrieved
 // fact counts through its parent bullet, and a bullet that two picks share
 // counts once: a slot spent on a second fact of a bullet already shown adds
 // nothing for the grader to see. Printed beside the bullet ranker's numbers on
@@ -45,7 +45,7 @@ func goldsetFacts(home string, index []embed.Atom, marked []goldCase, vecs [][]f
 		if a.Parent != "" {
 			nFacts++
 		}
-		if fit.Catalogue(a.Source) {
+		if caps.Catalogue(a.Source) {
 			catalogue = append(catalogue, a)
 		} else {
 			demo = append(demo, a)
@@ -107,7 +107,7 @@ func goldsetFacts(home string, index []embed.Atom, marked []goldCase, vecs [][]f
 		for i, c := range marked {
 			var d []embed.Atom
 			for _, a := range index {
-				if fit.Catalogue(a.Source) {
+				if caps.Catalogue(a.Source) {
 					continue
 				}
 				best, bs := a, cosine(vecs[i], a.Vec)

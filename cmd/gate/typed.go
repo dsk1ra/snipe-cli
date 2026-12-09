@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/embed"
-	"github.com/dsk1ra/snipe-cli/internal/fit"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase2"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/llm/embed"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/caps"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase2"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 const typedUsage = "usage: gate typed <home> [--n 30] [--grade 8]"
@@ -25,7 +25,7 @@ const typedUsage = "usage: gate typed <home> [--n 30] [--grade 8]"
 // typedClient is the model client; a test points it at a fake server.
 var typedClient = gateClient
 
-// gateTyped is the PRD §5.2 stage 1 check: parse a spread of cached postings
+// gateTyped checks Phase 2's typed stage 1: parse a spread of cached postings
 // with the typed schema and report how often the quote holds, what kinds come
 // back, and where the parsed terms and the ecosystem/tool patterns name
 // different technologies. Parses are cached in batch/cache/typed-stage1.json.
@@ -62,7 +62,7 @@ func gateTyped(args []string) int {
 	sort.Slice(files, func(i, j int) bool { return atoi(filepath.Base(files[i])) < atoi(filepath.Base(files[j])) })
 	var picks []string
 	for _, f := range files {
-		if b, err := os.ReadFile(f); err == nil && !fit.LooksMultiPosting(string(b)) && strings.TrimSpace(string(b)) != "" {
+		if b, err := os.ReadFile(f); err == nil && !caps.LooksMultiPosting(string(b)) && strings.TrimSpace(string(b)) != "" {
 			picks = append(picks, f)
 		}
 	}
@@ -110,7 +110,7 @@ func gateTyped(args []string) int {
 		fmt.Fprintf(&report, "## %s %s\n\n", id, p.Role)
 		for _, r := range p.Requirements {
 			reqs++
-			pat := fit.NamedTech(r.Text)
+			pat := caps.NamedTech(r.Text)
 			if r.Typed {
 				typed++
 				kindsN[r.Kind]++

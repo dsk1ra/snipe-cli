@@ -21,33 +21,70 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/embed"
-	"github.com/dsk1ra/snipe-cli/internal/extract"
-	"github.com/dsk1ra/snipe-cli/internal/ledger"
-	"github.com/dsk1ra/snipe-cli/internal/minicheck"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase1"
-	"github.com/dsk1ra/snipe-cli/internal/phase2"
-	"github.com/dsk1ra/snipe-cli/internal/phase3"
-	"github.com/dsk1ra/snipe-cli/internal/providers"
-	"github.com/dsk1ra/snipe-cli/internal/registry"
-	"github.com/dsk1ra/snipe-cli/internal/run"
-	"github.com/dsk1ra/snipe-cli/internal/scan"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/tracker"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/ledger"
+	"github.com/dsk1ra/snipe-cli/internal/llm/embed"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/extract"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase1"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase2"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase3"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/run"
+	"github.com/dsk1ra/snipe-cli/internal/source/providers"
+	"github.com/dsk1ra/snipe-cli/internal/source/registry"
+	"github.com/dsk1ra/snipe-cli/internal/source/scan"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/tracker"
 	"github.com/dsk1ra/snipe-cli/internal/tui"
 )
 
 func cmdTUI() error {
-	p := tea.NewProgram(tui.New(layout()))
+	l := layout()
+	// No cv.md is a fresh install: ask who the CV is for before anything else.
+	// One still at the root predates config/, and the form would start a second.
+	if _, err := os.Stat(filepath.Join(l.Home, "cv.md")); err == nil {
+		return errors.New("cv.md now lives in config/: run snipe doctor for the moves")
+	}
+	if _, err := os.Stat(l.CV()); errors.Is(err, os.ErrNotExist) {
+		ok, err := tui.Onboard(l)
+		if err != nil || !ok {
+			return err
+		}
+	}
+	p := tea.NewProgram(tui.New(l))
 	_, err := p.Run()
 	return err
 }
 
-// parseRun reads `snipe run`'s flags. The writer is validated here, before any
-// model is touched.
-func parseRun(args []string) (run.Options, string, error) {
+// cmdOnboard shows the first-run form without a fresh install: it writes into a
+// temp home, prints the result and deletes it, so the real cv.md and profile.yml
+// are never touched.
+func cmdOnboard() error {
+	tmp, err := os.MkdirTemp("", "snipe-onboard-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	l := paths.Layout{Home: tmp, Code: layout().Code}
+	ok, err := tui.Onboard(l)
+	if err != nil || !ok {
+		return err
+	}
+	for _, f := range []string{l.CV(), l.ProfileYML()} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		// profile.yml is the whole example after the candidate block; that part
+		// is not the form's.
+		out, _, _ := strings.Cut(string(b), "\ntarget_roles:")
+		fmt.Printf("── %s ──\n%s\n\n", strings.TrimPrefix(f, tmp+"/"), strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// parseRun reads `snipe run`'s flags.
+func parseRun(args []string) (run.Options, error) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	opt := run.DefaultOptions()
 	fs.IntVar(&opt.OnlyID, "only-id", 0, "process just this offer")
@@ -64,16 +101,12 @@ func parseRun(args []string) (run.Options, string, error) {
 	fs.IntVar(&opt.ParallelEval, "parallel-eval", opt.ParallelEval, "Phase 2 workers")
 	fs.IntVar(&opt.ParallelPDF, "parallel-pdf", opt.ParallelPDF, "Phase 3 workers (VRAM-shared — keep low)")
 	fs.StringVar(&opt.OllamaURL, "ollama-url", ollama.DefaultURL, "Ollama base URL")
-	writer := fs.String("writer", phase3.WriterVerbatim, "how Phase 3 words the CV's lines: verbatim, or adapt (needs snipe ledger and ollama pull bespoke-minicheck)")
-	if err := fs.Parse(args); err != nil {
-		return opt, "", err
-	}
-	w, err := phase3.ParseWriter(*writer)
-	return opt, w, err
+	err := fs.Parse(args)
+	return opt, err
 }
 
 func cmdRun(args []string) error {
-	opt, writer, err := parseRun(args)
+	opt, err := parseRun(args)
 	if err != nil {
 		return err
 	}
@@ -105,11 +138,6 @@ func cmdRun(args []string) error {
 		}
 		if err := requireModels(models, opt, cfg); err != nil {
 			return err
-		}
-		// Not required: an offer without it ships verbatim, and says so. Said
-		// once here so it is not a surprise on the first offer.
-		if writer == phase3.WriterAdapt && !opt.SkipPhase3 && !hasModel(models, minicheck.Model) {
-			fmt.Printf("warning: --writer adapt needs %s to verify drafts; offers will ship verbatim until: ollama pull %s\n", minicheck.Model, minicheck.Model)
 		}
 	}
 
@@ -165,7 +193,7 @@ func cmdRun(args []string) error {
 		},
 	}
 
-	tailor := &phase3.Tailor{L: l, Cfg: cfg, OL: cl, Store: st, Cache: cache, Writer: writer}
+	tailor := &phase3.Tailor{L: l, Cfg: cfg, OL: cl, Store: st, Cache: cache}
 	ph.PDF = tailor.Run
 
 	r := run.New(l, opt, ph, st, cl, tl)
@@ -195,10 +223,10 @@ func requireModels(available []string, opt run.Options, cfg *config.Config) erro
 	if !opt.SkipPhase2 {
 		need = append(need, ollama.ModelEval, ollama.ModelEmbed)
 	}
-	// Phase 3 ranks the CV's bullets against the posting's requirements, so it
-	// needs the embedder even though it makes no generation call.
+	// Phase 3 ranks the CV's bullets against the posting's requirements with
+	// the embedder, then reranks them with the judge.
 	if !opt.SkipPhase3 {
-		need = append(need, ollama.ModelEmbed)
+		need = append(need, ollama.ModelEmbed, ollama.ModelJudge)
 	}
 	for _, want := range need {
 		if !hasModel(available, want) {
@@ -309,15 +337,29 @@ func cmdDoctor() error {
 		}
 		fmt.Printf("  ok       %-28s\n", what)
 	}
-	check(l.CV(), "cv.md", true)
+	check(l.CV(), "config/cv.md", true)
 	// config/profile.md is a hard runtime dependency of Phases 1 and 2, not a
 	// nicety: both read it at call time.
 	check(l.ProfileMD(), "config/profile.md", true)
 	check(l.ProfileYML(), "config/profile.yml", true)
-	check(l.Prompt("ollama-score-prompt.md"), "prompts/", true)
+	check(l.Prompt("p1-score.md"), "prompts/", true)
 	check(l.Template("cv-template.tex"), "templates/", true)
 	check(l.Input(), "batch/state/batch-input.tsv", false)
 	check(l.State(), "batch/state/local-state.tsv", false)
+
+	// cv.md, article-digest.md and portals.yml lived at the root, and the Phase 1
+	// prompt had another name. A file left at its old path is never read.
+	for _, m := range [][2]string{
+		{filepath.Join(l.Home, "cv.md"), l.CV()},
+		{filepath.Join(l.Home, "article-digest.md"), l.Digest()},
+		{filepath.Join(l.Home, "portals.yml"), l.Portals()},
+		{l.Prompt("ollama-score-prompt.local.md"), l.Prompt("p1-score.local.md")},
+	} {
+		if _, err := os.Stat(m[0]); err == nil {
+			problems++
+			fmt.Printf("  OLD PATH mv %s %s\n", m[0], m[1])
+		}
+	}
 
 	// The user layer, checked for content rather than existence — cv-sync-check.mjs's
 	// live half. Its other two checks (hardcoded metrics in modes/_shared.md,

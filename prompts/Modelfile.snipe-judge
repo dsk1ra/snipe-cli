@@ -1,0 +1,23 @@
+# snipe-judge — Phase 3 bullet rerank on Gemma 4 26B-A4B MoE (4B active).
+#
+# Grades every cv.md bullet 0-3 for the posting. On the judge gate it beat
+# snipe-eval (Qwen3 30B-A3B): judge alone 0.713 -> 0.853, blend 0.811 ->
+# 0.865, 11 postings better and 1 worse. See docs/ledgers/INFERENCE-EXPERIMENTS.md.
+#
+# Ollama 0.31.1 treats this model as able to think and then ignores the JSON
+# schema, so the judge call sends think: false (internal/pipeline/phase3/judge.go).
+#
+# The base is unsloth's UD-Q4_K_M GGUF in ~/models, 16,947,541,728 bytes, sha256
+# f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f:
+# https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
+# Import the file rather than FROM hf.co/...: the registry adds a 1.2 GB vision
+# projector and unsloth's template, which is not the model that was gated.
+# From the bare GGUF, Ollama applies its built-in gemma4 renderer and parser.
+#
+# Same settings as snipe-eval: the experts sit in RAM and generation is
+# bandwidth-bound.
+#
+# Build:  ollama create snipe-judge -f prompts/Modelfile.snipe-judge
+FROM ~/models/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
+PARAMETER num_thread 4
+PARAMETER num_batch 2048

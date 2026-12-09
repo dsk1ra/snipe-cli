@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/dsk1ra/snipe-cli/internal/config"
-	"github.com/dsk1ra/snipe-cli/internal/cvselect"
-	"github.com/dsk1ra/snipe-cli/internal/embed"
-	"github.com/dsk1ra/snipe-cli/internal/fit"
-	"github.com/dsk1ra/snipe-cli/internal/ollama"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/phase2"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/rank"
+	"github.com/dsk1ra/snipe-cli/internal/llm/embed"
+	"github.com/dsk1ra/snipe-cli/internal/llm/ollama"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/caps"
+	"github.com/dsk1ra/snipe-cli/internal/pipeline/phase2"
 )
 
 // goldsetGrade runs the production stage 2 (retrieval and the 30B's grade)
@@ -79,7 +79,7 @@ func goldsetGrade(home, sheet string) int {
 		// it. The report the requirements came from does.
 		must := map[string]bool{}
 		if b, err := os.ReadFile(filepath.Join(l.Reports(), group[0].report)); err == nil {
-			for _, r := range cvselect.ExtractBlockB(string(b)) {
+			for _, r := range rank.ExtractBlockB(string(b)) {
 				must[r.Requirement] = r.MustHave
 			}
 		}
@@ -111,11 +111,11 @@ func goldsetGrade(home, sheet string) int {
 			case len(c.want) == 0:
 				blank++
 				mark = "blank, cited"
-				if row.Strength == fit.Gap {
+				if row.Strength == caps.Gap {
 					blankGap++
 					mark = "blank, gap"
 				}
-			case row.Strength == fit.Gap:
+			case row.Strength == caps.Gap:
 				ticked++
 				gap++
 				mark = "FALSE GAP, not shown"
@@ -134,7 +134,7 @@ func goldsetGrade(home, sheet string) int {
 			default:
 				ticked++
 				wrong++
-				cat := picked && fit.Catalogue(index[pick].Source)
+				cat := picked && caps.Catalogue(index[pick].Source)
 				mark = "WRONG LINE"
 				if cat {
 					mark = "WRONG LINE, catalogue"

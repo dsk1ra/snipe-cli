@@ -2,13 +2,14 @@ package tui
 
 import (
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	"charm.land/bubbletea/v2"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // pollInterval is how often the TUI re-reads disk. The pipeline moves in tens
@@ -162,6 +163,9 @@ func pollCmd(l paths.Layout, c *state.Cache, w *watcher) tea.Cmd {
 			rows = map[int]state.Row{}
 		}
 		s.rows = rows
+		// A filtered posting never reached the model and asks nothing of the
+		// user, so it is not listed at all.
+		s.session = slices.DeleteFunc(s.session, func(id int) bool { return rows[id].P1Status == state.P1Filtered })
 		offers, err := state.LoadOffers(l.Input())
 		if err != nil && s.err == nil {
 			s.err = err

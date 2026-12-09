@@ -6,6 +6,22 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Added
 
+- `location.max_office_days` in profile.yml caps the score of a posting that
+  asks for more office days a week than that in a hybrid-only place from
+  `search_locations`. Unset it is 4, so only a five-day week caps, as before.
+- `go run ./cmd/gate block <home> [--since DATE]` measures the skills block
+  every finished CV would print now: items, rows, rows of one item, items the
+  posting does not name and items the rest of the page does not prove. It fails
+  when a block has a fifth of its items unproven. The thresholds are calibrated
+  on blind judgements in `docs/ledgers/SKILLS-BLOCK.md`.
+- `cv.pinned_bullets` in profile.yml: bullets that ship on every tailored CV
+  and print first in their entry, matched as a substring of the bullet's text.
+  The ranker scores by shared vocabulary, so the strongest UBWIS line (99.97%
+  uptime, 80 to 200 members, £85K+ ARR) was missing from 2 of 5 recent CVs. An
+  unmatched pin warns once per run.
+- `cv.max_bullets` in profile.yml caps an entry's bullets by a substring of its
+  title. A capped entry gives up the top-role floor to the next role. A teaching
+  post had taken 2 of 6 experience bullets on a backend CV.
 - `snipe registry` builds `data/registry.tsv`, the scanner's company list from
   public data instead of portals.yml: every employer the gender pay gap service
   lists (all UK employers with 250+ staff, 11,231 in October 2026), and for each
@@ -44,12 +60,6 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   first and quoted. Enter adds the spelling to `config/skills.yml` and `n`
   rejects it for good. Nothing applies itself, and an item with a spaced ` / `
   is refused until it is split in cv.md.
-- The tailored page prints a Languages row when the posting names a language
-  cv.md lists, as a whole word. cv.md keeps its human languages outside
-  Skills, so no page said English, and a posting whose must-have is English
-  fluency got no evidence for it. Over 38 tailored pages, 24 gain the row and
-  nothing else on them changes. Of their 19 English must-haves the ATS judge
-  calls 15 met, where it called 6 met.
 - `gate labels <home>` scores the Phase 1 and Phase 2 scores against the hand
   ratings in `batch/labels`, and `gate goldset grade` scores the CV line stage
   2 cites against the evidence gold sheet. `SNIPE_GATE_COLD=1` unloads the
@@ -57,12 +67,104 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   token and a number does not depend on what the server had cached. With it
   the judge gate gave 0.848 three times, the third straight after an Ollama
   restart.
-- `docs/PIPELINE-REVIEW.md`: a map of the three phases and where their time
+- `docs/ledgers/PIPELINE-REVIEW.md`: a map of the three phases and where their time
   goes, a baseline for every gate, what each change measured, and the changes
   that were measured and dropped.
 
 ### Changed
 
+- `cv.md`, `article-digest.md` and `portals.yml` live in `config/`, beside
+  the profile and `skills.yml`, and their examples moved there too:
+  `examples/` is gone and `templates/` holds only the LaTeX template.
+  `prompts/ollama-score-prompt.md` is now `prompts/p1-score.md`, named like the
+  other Phase 1 prompts. A file left at an old path is never read, and
+  `snipe doctor` lists each one with the `mv` that fixes it:
+
+  ```bash
+  mv cv.md article-digest.md portals.yml config/
+  mv prompts/ollama-score-prompt.local.md prompts/p1-score.local.md
+  ```
+- `docs/` holds the guides, with `batch/CLAUDE.md` moved to
+  `docs/MEASUREMENTS.md`. The measurement ledgers, including the two that were
+  in `batch/`, are in `docs/ledgers/`. Five finished or dropped planning docs
+  are deleted; their last version is in the `archive/plans-2026-12` tag, and
+  `docs/README.md` lists them.
+- The tailored skills block is ranked from what the page proves. Every cv.md
+  skill a shown bullet or tech line proves is a candidate: the ones the posting
+  names always print, then those a skills.yml concept covers, then the ones a
+  bullet proves, then tech-line-only ones, to 16 items in up to 5 rows in
+  cv.md's order, and no unnamed item wraps a row onto a second line. A posting's
+  approved spelling prints again ("RESTful APIs" for REST), which the page
+  filter had dropped. Skill suggestions are offered on the block that prints,
+  and an accepted one counts as an alias for its CV. The TUI's skills review
+  shows the block the CV prints, or before there is a CV the block ranked
+  against all of cv.md. Over 453 finished CVs the block holds 16.2 items against
+  11.8, thin blocks fell from 79% to 11%, rows of one item from 188 to 10, and
+  of the skills a posting names and the page proves it prints 99.9% against
+  90.1%, with no unproven item. Blind judges preferred it on 38 of 50 postings.
+  Through the full build on 16 offers it kept all 198 bullets. A row dropped for
+  holding one item gives its place to the next best item in a row that stayed. A
+  space and a hyphen now match each other in the page check ("zero-trust").
+- Phase 2's three schemas list their properties alphabetically. Ollama
+  0.31.1 sorts a schema's keys before the model sees it, for every model on
+  its llama-server chat path (`snipe-eval` included; v0.40.21 still does), so
+  this is the order Phase 2 has always generated in. It is also the better
+  one: on the 18 rated offers through a llama-server that keeps the order
+  sent, the code's old order put 61 of 83 pairs right and alphabetical 70.
+  Most of that is stage 2 writing its note before it picks a CV line.
+  Nothing changes through Ollama. A backend that keeps the order, or an
+  Ollama release that stops sorting, now gets the measured order instead of
+  the old one, and a test keeps new fields in place. See
+  `docs/ledgers/INFERENCE-EXPERIMENTS.md`.
+- Phase 3 reranks bullets with `snipe-judge`, Gemma 4 26B-A4B
+  (`prompts/Modelfile.snipe-judge`), in place of `snipe-eval`. On the judge
+  gate, cold, judge alone went from 0.713 to 0.853 and the blend from 0.811 to
+  0.865, with 11 of 12 postings higher. On 16 tailored pages it changed 13.6
+  lines a page. Must-have evidence went from 0.841 to 0.854 under gemma3:4b
+  and from 0.572 to 0.610 under granite3.3:8b, and 3 pages leave one more job
+  with a single bullet. Ollama 0.31.1 drops the schema for Gemma 4 unless the
+  call sends `think: false`, so the judge does. `snipe run` checks for the
+  model before the first offer, and the p3.select cache key carries the
+  judge's name, so selections made by the old judge are redone. Ollama swaps
+  the two models once a batch. Download the GGUF named in the Modelfile, then
+  `ollama create snipe-judge -f prompts/Modelfile.snipe-judge`.
+- `snipe-eval` runs with `num_thread 4` and `num_batch 2048`. Generation reads
+  the model's experts from RAM and is bound by memory bandwidth, so 4 threads
+  beat Ollama's 8: 22.9 to 26.5 tok/s with byte-identical output. The larger
+  batch doubles prefill, 27 to 13 s per offer. Benchmarked on the three Phase 2
+  calls of one offer, both together are estimated at about 120 s against 150 s.
+  The batch size changes output at rounding level; the judge gate moved 0.824
+  to 0.818, inside its 0.03 noise. Rebuild with
+  `ollama create snipe-eval -f prompts/Modelfile.snipe-eval`.
+- Numbers in bullets print in regular weight. `latex.Bold` bolded every
+  metric it matched (99.97%, 8 minutes, 250M+), and the page read as a wall of
+  bold; it is gone, and bullet text is only escaped.
+- Phase 3 fills a page's spare lines. Once the 22-line selection renders on one
+  page, it reruns the allocation at 23 to 27 lines and keeps the largest that
+  still fits, without rescoring. Measured on 16 offers against the build before:
+  one page 16/16 in both, 50.3 to 53.8 lines, exp_starved 1.31 to 1.25, ATS
+  must-have pass 0.857 in both and unchanged on every offer, 36-38 s per offer
+  in both. `SNIPE_NO_REFILL=1` turns it off.
+- The skills block on a tailored page prints only what that page proves. An
+  item stays when one of its spellings appears as a whole word in the
+  experience and project text the page prints, after the density ladder's
+  cuts, and it prints reduced to those spellings: "OAuth 2.0 / OIDC" prints
+  "OAuth 2.0". An item the page proves and the posting names joins its cv.md
+  row even when the pick missed it. The block keeps at most 4 rows, Languages
+  first, and drops the rows naming the fewest posting terms. On the 5 newest
+  CVs, 44 of 116 printed keywords appeared nowhere else on their page; after the
+  change 0 of 66 do. When there is a posting, the ranked block above has since
+  replaced the picks, the back-fill and the 4-row cap; the page check stays.
+- A mid-level posting now scores below the CV threshold. A title with II, III,
+  IV, Mid-Level, Intermediate or IC3 and up, or 3+ years required, caps cv
+  match at 3 and north star at 4, as Senior does. DRW's Developer Experience
+  Engineer (3-5 years) had scored 4.8 and Spotify's Backend Engineer II 4.7.
+  Replayed over 507 reports, 27 fall below 4.0, including 8 of the 53 rejected
+  applications and 1 of the 15 applied.
+- The title under the name drops the posting's level, so "Backend Engineer II"
+  prints "Backend Engineer". II, III, IV, Senior, Sr, Principal, Mid-Level,
+  Intermediate and a level-only parenthesis such as "(IC3)" go. Lead and Staff
+  go only before another word, so "Team Lead" stays. Junior and Graduate stay.
 - The binary builds to `./snipe` at the repo root, which the docs now say: it
   finds prompts/ and templates/ beside itself, so `./bin/snipe` only worked from
   the repo root. CI also runs on pushes to `develop`, not only on pull requests
@@ -116,9 +218,48 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 - Phase 1's `north_star` is looked up from the archetype's tier, as Phase 2's
   is. Against the 18 rated offers Phase 1 orders 52 of 83 pairs, where it
   ordered 47: 2 more from the lookup and 3 from the embedder leaving the GPU.
+- The TUI is redesigned around one list. The bordered frame is gone: a header
+  line holds `snipe`, the three tabs (the follow-ups tab carries the count of
+  urgent and overdue entries) and what the pipeline is doing (`idle`,
+  `running`, `N queued`, `N paused`), and the footer names the keys of whatever is
+  focused and ends in `? keys`. The queue opens with the cursor on the newest row,
+  with no focus to enter first. Offers are grouped by day under four filters with
+  counts (All, Best for today's evals at 4.0 or above, Applied, Attention), cycled
+  with `tab`, and each row is a
+  marker, the score and a few words only when it has something to say. One key does
+  one thing: `enter` opens the CV folder (or a failed row's error), `o` the
+  posting, `t` the tailored text, `v` the skills review, `a` and `x` the applied
+  and skipped marks, `y` and `n` answer a gated row, `r` runs, `s` stops, `p`
+  pauses, `f` filters by the letters of a label. A paste anywhere on the queue
+  fills the single composer line, as the link if it is one token with a scheme and
+  a host and as the job description otherwise, and `enter` adds it without
+  starting a run. `/` opens a palette (`scan`, `doctor`, `status`) on that line.
+  A failed row's error opens in the reader, where `r` retries and `d` opens the
+  input to edit. The activity tab is the year heatmap with today's goals and the
+  lifetime counts under it, and the follow-ups tab records a follow-up with `n`.
+  Today's goal counts also show on the queue's filter row.
 
 ### Fixed
 
+- Phase 1 failed every offer with "cudaMalloc failed: out of memory" when the
+  dGPU also drove both screens: the desktop took ~1.2 GB and `snipe-screen`,
+  forced onto the GPU whole, needs 5.2 GB of the card's 6. A failed load now
+  retries once with 33 of its 37 layers on the GPU, ~37 tok/s against ~60.
+  Where the model fits the request is unchanged.
+- A failed Phase 2 call could break `batch/state/local-state.tsv`. The error
+  column quotes the model's reply, and a reply with newlines split its row, so
+  every later `snipe run` stopped on "want 10 columns, got 9" until the file
+  was fixed by hand. Tabs and newlines in a cell are now written as spaces.
+  Seen with Qwen3.6, whose stage 1 ran to its 1,800-token cap on one offer.
+- A project whose meta line has no badge (`Java 21, Kafka | 2025`) printed
+  without its tech list and period: the parser wanted a bold badge first.
+  cv.md dropped two badges on 2026-12-03.
+- The tailored page printed "£85K" as "GBP 85K": the ATS sanitiser rewrote the
+  sign before LaTeX escaping. It now prints \pounds, which pdftotext reads back
+  as £.
+- A posting that returned 404 or 403 kept its `p1.fetch` checkpoint marked in
+  flight, so `snipe status` and the TUI header counted it as paused for good.
+  Phase 1 now drops the checkpoint once it records the offer as unavailable.
 - `batch/bench-tools/rho.mjs` crashed on an undefined `dirs` whenever it was run
   from the command line.
 - The three model gates all ran the oracle from paths that no longer resolve.
@@ -178,6 +319,17 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ### Removed
 
+- `snipe run --writer`, with the adapt writer behind it and everything only it
+  used: the `adapt`, `verify` and `minicheck` packages,
+  `prompts/p3-rewrite.md` and `p3-framings.md`, `snipe ledger --framings`,
+  framings and inferred facts in the ledger, `truth.json`, the TUI's ✎ marks
+  and diff view, `gate e2`, and `thresholds.infer_min_score` in `profile.yml`.
+  It never passed its quality gate, was off by default, and took 7,600 lines of
+  Go with its tests. Phase 3 prints `cv.md`'s own lines, as it did by default
+  before. `gate tailor --arm` is now `--out NAME`, and `gate ats` compares two
+  named runs with `--base` and `--vs`.
+- The human languages row in the tailored CV's skills block. cv.md's
+  Languages section is still read for the language cap.
 - The Node oracle and the parity gates. 0.6.0 kept `batch/*.mjs` for `cmd/gate`
   to diff against and `batch/bench-tools/` to re-derive the tuned constants. The
   October rework made Go differ from Node by design (skill aliases, whole-phrase
@@ -219,6 +371,18 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   since it still carries a fifth of the score.
 - `scripts/import-data.sh`. It copied the user layer out of the Node checkout,
   and its own guard refuses when source and destination are the same tree.
+- The TUI's retired screens and keys: the left Stats and Goals pane on the queue,
+  the boxed job-description field with its separate URL field and the Add and
+  `▶` buttons, walking a row's inline actions with `←`/`→` (`tailor | link`,
+  `see error | retry | debug`, `proceed? | link`), the unfocused tab-level state
+  and `tab` cycling inputs, `▶` and the list, the activity tab's month view,
+  hourly day view, cell cursor and "open this day in the queue", `enter` as the
+  follow-up key on the follow-ups tab (now `n`), and `s` and `p` as global keys
+  (they work on the queue tab only).
+- `templates/states.yml`. Its README said `internal/tracker` validated statuses
+  against it, but nothing read the file. The canonical statuses and their
+  aliases are constants in `internal/tracker/tracker.go`, which
+  `docs/CUSTOMIZATION.md` now points to.
 
 ## [0.6.0] - 2026-08-26
 

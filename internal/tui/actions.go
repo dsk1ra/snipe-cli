@@ -12,8 +12,8 @@ import (
 
 	"charm.land/bubbletea/v2"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
 )
 
 // msg reports the outcome of a keypress in the footer. It is feedback, not a
@@ -58,8 +58,8 @@ type runnerArgs struct {
 // Output goes to a log file because the child outlives the terminal.
 //
 // Two steps, in order: report the spawn, then watch for the run to become real.
-// The note is what the reader gets immediately; awaitRunning is what turns the ▶
-// into a spinner without waiting for the poll to come round.
+// The note is what the reader gets immediately; awaitRunning is what puts the
+// spinner in the header without waiting for the poll to come round.
 func startRunner(l paths.Layout, ra runnerArgs) tea.Cmd {
 	return tea.Sequence(spawnRunner(l, ra), awaitRunning(l))
 }
@@ -112,9 +112,9 @@ const runStartWait = 5 * time.Second
 // awaitRunning asks for a re-read once the spawned child actually holds the
 // lock.
 //
-// The ▶ becomes a spinner when a run holds the lock, and the TUI cannot take
+// The header shows a spinner when a run holds the lock, and the TUI cannot take
 // that lock on the child's behalf — the child takes it, some milliseconds after
-// Start() returns. Without this the glyph sat unchanged until the next
+// Start() returns. Without this the header sat unchanged until the next
 // one-second tick, so launching a run looked like a keypress that did nothing.
 func awaitRunning(l paths.Layout) tea.Cmd {
 	return func() tea.Msg {
@@ -168,7 +168,7 @@ func spawnRunner(l paths.Layout, ra runnerArgs) tea.Cmd {
 // a signal is enough — no control socket, no daemon.
 func stopRunner(l paths.Layout) tea.Cmd {
 	return signalRun(l, syscall.SIGTERM, func(int) string {
-		return "stopping after the current stage — ▶ resumes there"
+		return "stopping after the current stage — r resumes there"
 	})
 }
 
@@ -187,12 +187,12 @@ func pauseRunner(l paths.Layout) tea.Cmd {
 	return signalRun(l, syscall.SIGUSR1, func(pid int) string {
 		w := state.Interrupted(l.Work())
 		if len(w) == 0 {
-			return "paused — ▶ resumes"
+			return "paused — r resumes"
 		}
 		if len(w) == 1 {
-			return fmt.Sprintf("paused — #%d dropped %s, ▶ runs it again", w[0].ID, w[0].Stage)
+			return fmt.Sprintf("paused — #%d dropped %s, r runs it again", w[0].ID, w[0].Stage)
 		}
-		return fmt.Sprintf("paused — %d stages dropped, ▶ runs them again", len(w))
+		return fmt.Sprintf("paused — %d stages dropped, r runs them again", len(w))
 	})
 }
 

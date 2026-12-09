@@ -1,15 +1,50 @@
 package tui
 
-import "charm.land/bubbles/v2/key"
+import (
+	"unicode"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbletea/v2"
+)
 
 // Every key in the app is declared once, as a key.Binding carrying its own help
 // text. The footer hint and the ? overlay both render from these bindings, so
-// they cannot drift — the ink version kept HELP_ROWS and ROW_HINT as two
-// separate hand-maintained lists and docs/TUI.md flagged that as a hazard.
+// they cannot drift from what the keys do.
+
+// uaKeys is the Ukrainian ЙЦУКЕН layout read back as the US key in the same
+// place, so a layout switched by accident still drives the app. Only the keys
+// that type a letter: the UA "." and "," sit on US / and ?, but a US . and ,
+// are bindings of their own, so those two cannot be told apart.
+// ponytail: Ukrainian only. Any layout would need the kitty "report all keys
+// as escape codes" mode for Key.BaseCode, which reworks every keypress.
+var uaKeys = map[rune]rune{
+	'й': 'q', 'ц': 'w', 'у': 'e', 'к': 'r', 'е': 't', 'н': 'y', 'г': 'u', 'ш': 'i', 'щ': 'o', 'з': 'p',
+	'ф': 'a', 'і': 's', 'в': 'd', 'а': 'f', 'п': 'g', 'р': 'h', 'о': 'j', 'л': 'k', 'д': 'l',
+	'я': 'z', 'ч': 'x', 'с': 'c', 'м': 'v', 'и': 'b', 'т': 'n', 'ь': 'm', 'б': ',', 'ю': '.',
+}
+
+// asUS is the keypress as it would have arrived on a US layout with Caps Lock
+// off. A terminal sends Caps Lock's Q exactly as it sends Shift-Q, so no
+// binding may be an uppercase letter: it would be unreachable.
 //
-// A component that cannot currently act on a binding calls SetEnabled(false) on
-// it, and it disappears from the help as well as from the handler. That is the
-// whole mechanism behind contextual hints; there is no hintFor() switch.
+// Code is mapped too because a terminal speaking the kitty protocol sends
+// ctrl+с, not ctrl+c, on a Cyrillic layout.
+func asUS(k tea.KeyPressMsg) tea.KeyPressMsg {
+	us := func(r rune) rune {
+		if u, ok := uaKeys[unicode.ToLower(r)]; ok {
+			return u
+		}
+		if r >= 'A' && r <= 'Z' {
+			return unicode.ToLower(r)
+		}
+		return r
+	}
+	k.Code = us(k.Code)
+	if r := []rune(k.Text); len(r) == 1 {
+		k.Text = string(us(r[0]))
+	}
+	return k
+}
 
 type globalKeys struct {
 	NextTab key.Binding
@@ -19,8 +54,6 @@ type globalKeys struct {
 	Tab3    key.Binding
 	Help    key.Binding
 	Quit    key.Binding
-	Stop    key.Binding
-	Pause   key.Binding
 }
 
 func newGlobalKeys() globalKeys {
@@ -32,103 +65,100 @@ func newGlobalKeys() globalKeys {
 		Tab3:    key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "follow-ups")),
 		Help:    key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "keys")),
 		Quit:    key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
-		Stop:    key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "stop after this stage")),
-		// Pause drops the stage in flight; Stop lets it finish first. Both
-		// resume with ▶, and the difference is only whether that one model call
-		// is redone.
-		Pause: key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pause")),
 	}
 }
 
+// queueKeys are one key per thing a row or the run can be asked to do. Nothing
+// is walked to: the arrows move between rows and tabs and do nothing else.
 type queueKeys struct {
-	Up      key.Binding
-	Down    key.Binding
-	Step    key.Binding // ↑↓ walk the composer's fields
-	In      key.Binding // ↓/Enter dives from tab level into the list
-	Out     key.Binding // Esc/↑ steps back out
-	NextAct key.Binding // → walks the focused row's inline actions
-	PrevAct key.Binding
-	Fire    key.Binding // Enter on whatever is focused
-	Cycle   key.Binding // Tab: inputs ⇄ ▶ ⇄ list
-	Start   key.Binding
-	Open    key.Binding
-	Skills  key.Binding
-	Tailor  key.Binding
-	Ledger  key.Binding
-	Applied key.Binding
-	Skip    key.Binding
-	Yes     key.Binding
-	No      key.Binding
-	Slash   key.Binding
-	Find    key.Binding
+	Up         key.Binding
+	Down       key.Binding
+	PageUp     key.Binding
+	PageDown   key.Binding
+	Filter     key.Binding
+	FilterBack key.Binding
+	Out        key.Binding
+	Fire       key.Binding // Enter: what the row made
+	Open       key.Binding
+	Skills     key.Binding
+	Tailor     key.Binding
+	Ledger     key.Binding
+	Applied    key.Binding
+	Skip       key.Binding
+	Yes        key.Binding
+	No         key.Binding
+	Compose    key.Binding
+	Slash      key.Binding
+	Find       key.Binding
+	Run        key.Binding
+	Stop       key.Binding
+	Pause      key.Binding
+	// Retry and Debug live inside a failed row's error view, where the reason
+	// for pressing either is on screen.
+	Retry key.Binding
+	Debug key.Binding
 }
 
 func newQueueKeys() queueKeys {
 	return queueKeys{
-		Up:      key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑", "up")),
-		Down:    key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓", "down")),
-		Step:    key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑↓", "fields")),
-		In:      key.NewBinding(key.WithKeys("down"), key.WithHelp("↓", "into the list")),
-		Out:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "step out")),
-		NextAct: key.NewBinding(key.WithKeys("right"), key.WithHelp("→", "next action")),
-		PrevAct: key.NewBinding(key.WithKeys("left"), key.WithHelp("←", "prev action")),
-		Fire:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "do it")),
-		Cycle:   key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "input ⇄ ▶ ⇄ list")),
-		Start:   key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "start / resume")),
-		Open:    key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open the folder")),
-		Skills:  key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "review skills")),
-		Tailor:  key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tailored text")),
-		// g, not a shifted letter: a terminal that reports keys without their
-		// text sends shift+l, which matches neither "L" nor anything else, and one
-		// that drops the modifier sends a plain l, which is next tab.
-		Ledger:  key.NewBinding(key.WithKeys("g", "L", "shift+l"), key.WithHelp("g", "fact ledger")),
-		Applied: key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "mark applied")),
-		Skip:    key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "mark skipped")),
+		Up:         key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑", "up")),
+		Down:       key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓", "down")),
+		PageUp:     key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up")),
+		PageDown:   key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down")),
+		Filter:     key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "filter")),
+		FilterBack: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous filter")),
+		Out:        key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "show everything")),
+		Fire:       key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "CV folder")),
+		Open:       key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "posting")),
+		Skills:     key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "review skills")),
+		Tailor:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tailor")),
+		// g, not a shifted letter: Caps Lock folds an L into l (see asUS), and a
+		// terminal that drops the modifier sends a plain l too — both next tab.
+		// shift+l is what a terminal that reports keys without their text sends.
+		Ledger:  key.NewBinding(key.WithKeys("g", "shift+l"), key.WithHelp("g", "fact ledger")),
+		Applied: key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "applied")),
+		Skip:    key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "skip")),
 		Yes:     key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "evaluate anyway")),
-		No:      key.NewBinding(key.WithKeys("n", "backspace", "delete"), key.WithHelp("n", "dismiss the gate")),
+		No:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "dismiss the gate")),
+		// A paste lands in the composer from anywhere; i is for typing into it.
+		Compose: key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "type a JD")),
 		// The palette: the CLI subcommands that have no key of their own. See
 		// paletteCmds.
 		Slash: key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "command")),
 		// Fuzzy filter over the list. ctrl+f as well as f, because f is what the
 		// hands reach for and ctrl+f is what everything else in the world binds.
 		Find: key.NewBinding(key.WithKeys("f", "ctrl+f"), key.WithHelp("f", "find")),
+		Run:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "run")),
+		// Pause drops the stage in flight; Stop lets it finish first. Both resume
+		// with r, and the difference is only whether that one model call is redone.
+		Stop:  key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "stop after this stage")),
+		Pause: key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pause")),
+		Retry: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "retry")),
+		Debug: key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "open its input")),
 	}
 }
 
 type activityKeys struct {
-	Year   key.Binding
-	Month  key.Binding
-	Day    key.Binding
 	Toggle key.Binding
 	Prev   key.Binding
 	Next   key.Binding
-	Cursor key.Binding
-	Open   key.Binding
 }
 
 func newActivityKeys() activityKeys {
 	return activityKeys{
-		Year:  key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "year")),
-		Month: key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "month")),
-		Day:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "day")),
 		// Not j/k: those are down/up in both other tabs, and a key that moves
 		// the cursor in two places and switches the series in a third is a key
 		// nobody can hold in their hands. tab is free here and already means
 		// "cycle" in the queue.
 		Toggle: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "scans ⇄ apps")),
-		Prev:   key.NewBinding(key.WithKeys("<", ","), key.WithHelp("<", "back")),
-		Next:   key.NewBinding(key.WithKeys(">", "."), key.WithHelp(">", "forward")),
-		Cursor: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "cell cursor")),
-		// o is "open" in the queue and the follow-ups too. Here it opens the
-		// day, which is the only thing on this tab there is to open.
-		Open: key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open the day in the queue")),
+		Prev:   key.NewBinding(key.WithKeys("<", ","), key.WithHelp("<", "prev year")),
+		Next:   key.NewBinding(key.WithKeys(">", "."), key.WithHelp(">", "next year")),
 	}
 }
 
 type followupKeys struct {
 	Up        key.Binding
 	Down      key.Binding
-	Out       key.Binding
 	Nudged    key.Binding
 	Rejected  key.Binding
 	Proceeded key.Binding
@@ -140,11 +170,10 @@ func newFollowupKeys() followupKeys {
 	return followupKeys{
 		Up:        key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑", "up")),
 		Down:      key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓", "down")),
-		Out:       key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "step out")),
-		Nudged:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "nudged")),
+		Nudged:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "nudged")),
 		Rejected:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "rejected")),
 		Proceeded: key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "proceeded")),
 		Undo:      key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "undo")),
-		Open:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open report")),
+		Open:      key.NewBinding(key.WithKeys("enter", "o"), key.WithHelp("enter", "open report")),
 	}
 }

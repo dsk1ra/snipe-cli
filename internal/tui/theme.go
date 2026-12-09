@@ -1,15 +1,14 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Colours carried over from the ink implementation so the two look the same
-// side by side during the port.
+// Eight colours, each with one job. Everything is drawn on the terminal's own
+// background, so nothing here assumes a dark theme or a light one.
 var (
 	colDim     = lipgloss.Color("240")
 	colFaint   = lipgloss.Color("243")
@@ -22,43 +21,32 @@ var (
 )
 
 var (
-	styDim      = lipgloss.NewStyle().Foreground(colDim)
-	styFaint    = lipgloss.NewStyle().Foreground(colFaint)
-	styAccent   = lipgloss.NewStyle().Foreground(colAccent)
-	styErr      = lipgloss.NewStyle().Foreground(colErr)
-	styWarn     = lipgloss.NewStyle().Foreground(colWarn)
-	styOK       = lipgloss.NewStyle().Foreground(colOK)
-	styHeading  = lipgloss.NewStyle().Foreground(colHeading).Bold(true)
-	styFocused  = lipgloss.NewStyle().Reverse(true)
-	styTabOn    = lipgloss.NewStyle().Foreground(colAccent).Bold(true)
-	styTabOff   = lipgloss.NewStyle().Foreground(colDim)
-	styAction   = lipgloss.NewStyle().Foreground(colYellow)
-	styLink     = lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Underline(true)
-	styKeyLabel = lipgloss.NewStyle().Foreground(colFaint)
-
-	// The frame. lipgloss sizes a block TOTAL — Width(n) and Height(n) include
-	// the border and the padding — so every measurement below is the space the
-	// pane occupies on screen, not the space left inside it.
-	styBox = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).BorderForeground(colDim).Padding(0, 1)
-
-	// A pane divider drawn as one pane's right edge. Cheaper than a third
-	// column, and it cannot drift out of alignment with what it divides.
-	styRule = lipgloss.NewStyle().
-		Border(lipgloss.NormalBorder(), false, true, false, false).
-		BorderForeground(colDim).Padding(0, 1)
-
-	styPaneHead = lipgloss.NewStyle().Bold(true).Underline(true)
+	styDim     = lipgloss.NewStyle().Foreground(colDim)
+	styFaint   = lipgloss.NewStyle().Foreground(colFaint)
+	styAccent  = lipgloss.NewStyle().Foreground(colAccent)
+	styErr     = lipgloss.NewStyle().Foreground(colErr)
+	styWarn    = lipgloss.NewStyle().Foreground(colWarn)
+	styOK      = lipgloss.NewStyle().Foreground(colOK)
+	styHeading = lipgloss.NewStyle().Foreground(colHeading).Bold(true)
+	styTabOn   = lipgloss.NewStyle().Foreground(colAccent).Bold(true)
+	styTabOff  = lipgloss.NewStyle().Foreground(colDim)
+	// styRowOn is the label of the row under the cursor. Bold rather than
+	// reverse video: the bar beside it says where the cursor is, and a slab of
+	// inverted text was the loudest thing on a page whose point is the scores.
+	styRowOn = lipgloss.NewStyle().Bold(true)
 )
 
-// styField is a bordered input or button; focus moves its border, not its fill,
-// so a focused field does not change width.
-func styField(focused bool) lipgloss.Style {
-	s := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
-	if focused {
-		return s.BorderForeground(colAccent)
+// rowBar is the cursor, in the first column of every list. Gold while the list
+// has the keyboard, dim while something else is being typed into, so the place
+// is kept without claiming to be where the keys go.
+func rowBar(focused, live bool) string {
+	switch {
+	case !focused:
+		return " "
+	case live:
+		return styAccent.Render("▌")
 	}
-	return s.BorderForeground(colDim)
+	return styDim.Render("▌")
 }
 
 // spread lays a label and a value on one line of width w, pushed to the edges.
@@ -85,19 +73,6 @@ func scoreStyle(s float64) lipgloss.Style {
 	default:
 		return lipgloss.NewStyle().Foreground(colOK)
 	}
-}
-
-// osc8 wraps ALREADY-STYLED text in an OSC-8 terminal hyperlink.
-//
-// Order matters: lipgloss segments its input and re-emits a style sequence per
-// segment, so handing it a string that already contains escapes makes it style
-// each escape byte as if it were a character — a 4-character "link" rendered as
-// 40 columns of styled escape soup. Style first, wrap second.
-func osc8(styled, url string) string {
-	if url == "" {
-		return styled
-	}
-	return fmt.Sprintf("\x1b]8;;%s\x07%s\x1b]8;;\x07", url, styled)
 }
 
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}

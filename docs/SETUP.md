@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - [Go](https://go.dev) 1.25+
-- [Ollama](https://ollama.com) with a GPU (see Hardware in `batch/CLAUDE.md`)
+- [Ollama](https://ollama.com) with a GPU (see Hardware in `docs/MEASUREMENTS.md`)
 - TeX Live with `pdflatex`, for the PDFs (packages in `docs/CUSTOMIZATION.md`)
 - ~23 GB free disk for the three models
 
@@ -24,15 +24,18 @@ without it:
 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
-Pull the bases, then build the three `snipe-*` models:
+Pull the bases, download the judge's GGUF, then build the four `snipe-*` models:
 
 ```bash
 ollama pull qwen3:4b-instruct-2507-q8_0
 ollama pull qwen3:30b-a3b-instruct-2507-q4_K_M
 ollama pull qwen3-embedding:0.6b-q8_0
+curl -L --create-dirs -o ~/models/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf \
+  https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
 
 ollama create snipe-screen -f prompts/Modelfile.snipe-screen
 ollama create snipe-eval   -f prompts/Modelfile.snipe-eval
+ollama create snipe-judge  -f prompts/Modelfile.snipe-judge
 ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 ```
 
@@ -40,6 +43,7 @@ ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 |-------|------|------|
 | `snipe-screen` | Phase 1 cheap pre-score | Qwen3 4B q8_0 |
 | `snipe-eval` | Phase 2 deep evaluation | Qwen3 30B-A3B Q4_K_M |
+| `snipe-judge` | Phase 3 bullet rerank | Gemma 4 26B-A4B UD-Q4_K_M |
 | `snipe-embed` | Evidence match + bullet selection | Qwen3 Embedding 0.6B q8_0 |
 
 ## Personalize
@@ -49,18 +53,24 @@ copy it, then fill in your own details:
 
 | Your file | Copy from | What it holds |
 |-----------|-----------|---------------|
-| `cv.md` | `examples/cv-example.md` | your CV in markdown |
-| `article-digest.md` | `examples/article-digest-example.md` | proof points the pipeline pulls from (optional) |
+| `config/cv.md` | `config/cv.example.md` | your CV in markdown |
+| `config/article-digest.md` | `config/article-digest.example.md` | proof points the pipeline pulls from (optional) |
 | `config/profile.yml` | `config/profile.example.yml` | name, target roles, comp targets, thresholds |
 | `config/profile.md` | `config/profile.template.md` | archetypes, narrative, location policy (read at runtime by the scorer and evaluator) |
-| `portals.yml` | `templates/portals.example.yml` | companies for the zero-token scanner |
+| `config/portals.yml` | `config/portals.example.yml` | companies for the zero-token scanner |
 | `.env` | `.env.example` | API keys (only needed for Apify-backed scans) |
 
+With no `cv.md`, the first `./snipe` asks for your name, phone, email and
+LinkedIn. It writes a `cv.md` skeleton with that header, plus the `candidate:`
+block of `config/profile.yml` (copied from the example if that file is missing).
+PDFs are then saved as `<First>-<Surname>-CV.pdf`. Fill in the cv.md sections
+yourself, or skip the form and copy the example instead:
+
 ```bash
-cp examples/cv-example.md cv.md
+cp config/cv.example.md config/cv.md
 cp config/profile.example.yml config/profile.yml
 cp config/profile.template.md config/profile.md
-cp templates/portals.example.yml portals.yml
+cp config/portals.example.yml config/portals.yml
 cp .env.example .env            # optional; only for Apify scans
 ```
 

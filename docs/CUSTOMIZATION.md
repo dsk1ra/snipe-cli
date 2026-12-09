@@ -24,9 +24,9 @@ The archetype table in `config/profile.md` determines how offers are scored and 
 
 Also update the "Adaptive Framing" table to map YOUR specific projects to each archetype.
 
-## Portals (portals.yml)
+## Portals (config/portals.yml)
 
-Copy from `templates/portals.example.yml` and customize:
+Copy from `config/portals.example.yml` and customize:
 
 1. **title_filter.positive**: Keywords matching your target roles
 2. **title_filter.negative**: Tech stacks or domains to exclude
@@ -46,8 +46,8 @@ Requires TeX Live (`titlesec`, `enumitem`, `tabularx`, `marvosym`, `fancyhdr`,
 was the least ATS-safe thing in the old template.
 
 
-## States (templates/states.yml)
+## States
 
-The canonical states rarely need changing. If you add new states, update:
-1. `templates/states.yml`
-2. `internal/tracker` (alias mappings, applied by `snipe tracker fix`)
+The canonical states and their aliases are the constants and the `aliases` map
+at the top of `internal/store/tracker/tracker.go`. `snipe tracker fix` rewrites any
+alias in `data/applications.md` to its canonical state.

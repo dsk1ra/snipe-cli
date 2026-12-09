@@ -12,14 +12,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/dsk1ra/snipe-cli/internal/ledger"
-	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/cv/ledger"
 )
 
-// ledgerScreen is the review of the fact ledger (docs/PRD-TAILORING-REWORK.md
-// §6.1): every claim cv.md makes, one at a time, with its bullet around it. The
-// ledger is what Phase 3 may say, so a fact nobody approved is a fact it cannot
-// use — and ~140 of them are only reviewable if each costs one keypress.
+// ledgerScreen is the review of the fact ledger: every claim cv.md makes, one at
+// a time, with its bullet around it. A rejected fact's technologies stop
+// counting toward Phase 1's stack cap, and ~140 facts are only reviewable if
+// each costs one keypress.
 //
 // Every decision is written before the next key is read. The file holds
 // approvals that nothing else records, and a rejection must outlive a rebuild or
@@ -27,7 +27,7 @@ import (
 type ledgerScreen struct {
 	path string
 	led  *ledger.Ledger
-	pos  []ledgerPos // facts then framings of each bullet, in file order
+	pos  []ledgerPos // the facts of each bullet, in file order
 	cur  int
 
 	undo   []ledgerUndo
@@ -39,17 +39,13 @@ type ledgerScreen struct {
 
 // ledgerPos addresses one reviewable item. Indexes rather than pointers: Save
 // marshals the whole tree, and an undo restores in place.
-type ledgerPos struct {
-	e, b, i int
-	framing bool
-}
+type ledgerPos struct{ e, b, i int }
 
 // ledgerUndo is the item as it was before a change. Decisions, edits and list
 // removals all go through the same stack, so u takes back whichever came last.
 type ledgerUndo struct {
 	p      ledgerPos
 	f      ledger.Fact
-	fr     ledger.Framing
 	edited bool
 }
 
@@ -78,9 +74,6 @@ func newLedgerScreen(path string, led *ledger.Ledger) *ledgerScreen {
 		for b, bl := range en.Bullets {
 			for i := range bl.Facts {
 				s.pos = append(s.pos, ledgerPos{e: e, b: b, i: i})
-			}
-			for i := range bl.Framings {
-				s.pos = append(s.pos, ledgerPos{e: e, b: b, i: i, framing: true})
 			}
 		}
 	}
@@ -127,22 +120,9 @@ func (s *ledgerScreen) fact(p ledgerPos) *ledger.Fact {
 	return &s.led.Entries[p.e].Bullets[p.b].Facts[p.i]
 }
 
-func (s *ledgerScreen) framing(p ledgerPos) *ledger.Framing {
-	return &s.led.Entries[p.e].Bullets[p.b].Framings[p.i]
-}
-
-func (s *ledgerScreen) pending(p ledgerPos) bool {
-	if p.framing {
-		fr := s.framing(p)
-		return !fr.Approved && !fr.Rejected
-	}
-	return s.fact(p).Status == ""
-}
+func (s *ledgerScreen) pending(p ledgerPos) bool { return s.fact(p).Status == "" }
 
 func (s *ledgerScreen) flagged(p ledgerPos) bool {
-	if p.framing {
-		return s.framing(p).Rejected
-	}
 	f := s.fact(p)
 	return f.Status == "rejected" || s.edited[f.ID]
 }
@@ -160,22 +140,15 @@ func (s *ledgerScreen) find(from, dir int, ok func(ledgerPos) bool) int {
 	return -1
 }
 
-// progress is facts decided over facts in all, and the framings still to decide.
-func (s *ledgerScreen) progress() (done, facts, rejected, framings int) {
+// progress is facts decided over facts in all.
+func (s *ledgerScreen) progress() (done, facts, rejected int) {
 	for _, p := range s.pos {
-		switch {
-		case p.framing:
-			if s.pending(p) {
-				framings++
-			}
-		default:
-			facts++
-			if !s.pending(p) {
-				done++
-			}
-			if s.fact(p).Status == "rejected" {
-				rejected++
-			}
+		facts++
+		if !s.pending(p) {
+			done++
+		}
+		if s.fact(p).Status == "rejected" {
+			rejected++
 		}
 	}
 	return
@@ -225,8 +198,6 @@ func (s *ledgerScreen) key(k tea.KeyPressMsg) tea.Cmd {
 		return s.decide(p, false)
 	case key.Matches(k, ledgerKeys.Undo):
 		return s.back()
-	case p.framing:
-		return nil // the rest edit a fact's text and lists
 	case key.Matches(k, ledgerKeys.Edit):
 		in := textinput.New()
 		in.Prompt = "edit  "
@@ -278,16 +249,9 @@ func (s *ledgerScreen) editKey(k tea.KeyPressMsg) tea.Cmd {
 // edits them in place, and an undo that restored the shared array restored
 // nothing.
 func (s *ledgerScreen) push(p ledgerPos) {
-	u := ledgerUndo{p: p}
-	if p.framing {
-		u.fr = *s.framing(p)
-		u.fr.From = slices.Clone(u.fr.From)
-	} else {
-		u.f = *s.fact(p)
-		u.f.Entities = slices.Clone(u.f.Entities)
-		u.f.Figures = slices.Clone(u.f.Figures)
-		u.edited = s.edited[u.f.ID]
-	}
+	u := ledgerUndo{p: p, f: *s.fact(p), edited: s.edited[s.fact(p).ID]}
+	u.f.Entities = slices.Clone(u.f.Entities)
+	u.f.Figures = slices.Clone(u.f.Figures)
 	s.undo = append(s.undo, u)
 }
 
@@ -300,16 +264,11 @@ func (s *ledgerScreen) decide(p ledgerPos, approve bool) tea.Cmd {
 // decideNoUndo is for an edit, which has pushed its own snapshot already: one
 // keypress, one undo.
 func (s *ledgerScreen) decideNoUndo(p ledgerPos, approve bool) tea.Cmd {
-	if p.framing {
-		fr := s.framing(p)
-		fr.Approved, fr.Rejected = approve, !approve
-	} else {
-		st := "rejected"
-		if approve {
-			st = "approved"
-		}
-		s.fact(p).Status = st
+	st := "rejected"
+	if approve {
+		st = "approved"
 	}
+	s.fact(p).Status = st
 	if i := s.find(s.cur, 1, s.pending); i >= 0 {
 		s.cur = i
 	}
@@ -324,15 +283,11 @@ func (s *ledgerScreen) back() tea.Cmd {
 	}
 	u := s.undo[len(s.undo)-1]
 	s.undo = s.undo[:len(s.undo)-1]
-	if u.p.framing {
-		*s.framing(u.p) = u.fr
+	*s.fact(u.p) = u.f
+	if u.edited {
+		s.edited[u.f.ID] = true
 	} else {
-		*s.fact(u.p) = u.f
-		if u.edited {
-			s.edited[u.f.ID] = true
-		} else {
-			delete(s.edited, u.f.ID)
-		}
+		delete(s.edited, u.f.ID)
 	}
 	if i := slices.Index(s.pos, u.p); i >= 0 {
 		s.cur = i
@@ -342,7 +297,8 @@ func (s *ledgerScreen) back() tea.Cmd {
 
 // drop removes the nth entry of the fact's entities then figures, numbered as
 // the detail shows them. The model's lists are noisy, and a wrong entity is
-// worse than a missing one: the verifier treats it as something the CV claims.
+// worse than a missing one: Phase 1's stack cap counts it as something the CV
+// demonstrates.
 func (s *ledgerScreen) drop(n int) tea.Cmd {
 	p := s.pos[s.cur]
 	f := s.fact(p)
@@ -371,15 +327,12 @@ func (s *ledgerScreen) save() tea.Cmd {
 var styMark = lipgloss.NewStyle().Foreground(colAccent).Bold(true).Underline(true)
 
 func (s *ledgerScreen) view(w, h int) string {
-	done, facts, rejected, framings := s.progress()
+	done, facts, rejected := s.progress()
 	status := fmt.Sprintf("Fact ledger · %d/%d reviewed", done, facts)
 	if rejected > 0 {
 		status += fmt.Sprintf(" · %d rejected", rejected)
 	}
-	if framings > 0 {
-		status += fmt.Sprintf(" · %d framing(s) to decide", framings)
-	}
-	if done == facts && framings == 0 {
+	if done == facts {
 		status += " — all reviewed"
 	}
 	p := s.pos[s.cur]
@@ -414,9 +367,6 @@ func (s *ledgerScreen) view(w, h int) string {
 // it. Facts are cut from the bullet but not always verbatim, so one that does
 // not match is not marked; the detail line below still shows it whole.
 func (s *ledgerScreen) bulletText(p ledgerPos, text string) string {
-	if p.framing {
-		return text
-	}
 	loc := regexp.MustCompile(`(?i)` + regexp.QuoteMeta(s.fact(p).Text)).FindStringIndex(text)
 	if loc == nil {
 		return text
@@ -441,27 +391,13 @@ func (s *ledgerScreen) list(cur ledgerPos, w int) ledgerList {
 		mark, id, text := "• ", "", ""
 		style := func(t ...string) string { return strings.Join(t, "") }
 		pend := s.pending(p)
-		if p.framing {
-			fr := s.framing(p)
-			id, text = "framing", fr.Phrase
-			switch {
-			case fr.Approved:
-				mark, style = "✓ ", styOK.Render
-			case fr.Rejected:
-				mark, style = "✗ ", styDim.Render
-			}
-		} else {
-			f := s.fact(p)
-			id, text = f.ID[strings.LastIndex(f.ID, "/")+1:], f.Text
-			switch f.Status {
-			case "approved":
-				mark, style = "✓ ", styOK.Render
-			case "rejected":
-				mark, style = "✗ ", styDim.Render
-			}
-			if f.Source == "inferred" {
-				id += " inferred"
-			}
+		f := s.fact(p)
+		id, text = f.ID[strings.LastIndex(f.ID, "/")+1:], f.Text
+		switch f.Status {
+		case "approved":
+			mark, style = "✓ ", styOK.Render
+		case "rejected":
+			mark, style = "✗ ", styDim.Render
 		}
 		prefix := "  "
 		if idx == s.cur {
@@ -475,8 +411,8 @@ func (s *ledgerScreen) list(cur ledgerPos, w int) ledgerList {
 	return l
 }
 
-// detail is what the focused item needs deciding: the whole text, and the lists
-// the verifier will hold the model to.
+// detail is what the focused fact needs deciding: the whole text and the
+// entities and figures the model read out of it.
 func (s *ledgerScreen) detail(w int) []string {
 	p := s.pos[s.cur]
 	wrap := func(label, text string) []string {
@@ -489,10 +425,6 @@ func (s *ledgerScreen) detail(w int) []string {
 			}
 		}
 		return ls
-	}
-	if p.framing {
-		fr := s.framing(p)
-		return wrap("framing  ", fr.Phrase+"  ← "+strings.Join(fr.From, ", "))
 	}
 	f := s.fact(p)
 	out := wrap("fact      ", f.Text)
@@ -511,9 +443,9 @@ func (s *ledgerScreen) detail(w int) []string {
 	if len(f.Figures) > 0 {
 		out = append(out, numbered("figures   ", f.Figures))
 	}
-	keep := "no — may be dropped when a posting needs the room"
+	keep := "no"
 	if f.MustKeep {
-		keep = "yes — every rewrite keeps it"
+		keep = "yes — gate tailor's keep_rate checks the page still shows its figures"
 	}
 	out = append(out, "must keep "+keep)
 	switch {

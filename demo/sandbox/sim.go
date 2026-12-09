@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
-	"github.com/dsk1ra/snipe-cli/internal/state"
-	"github.com/dsk1ra/snipe-cli/internal/tracker"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
+	"github.com/dsk1ra/snipe-cli/internal/store/state"
+	"github.com/dsk1ra/snipe-cli/internal/store/tracker"
 )
 
 // Phase durations, before DEMO_SPEED. Long enough that the phase a row is in is
@@ -133,7 +133,7 @@ func sim(l paths.Layout, args []string) error {
 	}
 
 	// Three ways in, the same three the real runner has: one named offer, the
-	// queue, or everything the checkpoints say is unfinished — which is what ▶
+	// queue, or everything the checkpoints say is unfinished — which is what r
 	// resumes after a pause.
 	switch {
 	case *onlyID != 0:
@@ -187,7 +187,7 @@ func run1(ctx context.Context, l paths.Layout, st *state.Store, id int, threshol
 }
 
 // pending is everything the fixture has left unfinished: no verdict, not gated,
-// not failed. It is what ▶ picks up when the queue is empty.
+// not failed. It is what r picks up when the queue is empty.
 func pending(l paths.Layout) []int {
 	rows, _ := state.Load(l.State())
 	ids, _ := state.Timeline(l.JDs(), l.Evals(), l.Queue())
@@ -280,7 +280,8 @@ func runOne(ctx context.Context, l paths.Layout, st *state.Store, id int, thresh
 			Archetype: t.Role, ReportNum: num,
 		})
 		if err := st.Commit(id, func(r *state.Row) {
-			r.P2Status, r.ReportNum = state.P2Evaled, num
+			// As phase2 does: a fresh eval supersedes the gate's skipped verdict.
+			r.P2Status, r.ReportNum, r.P3Status, r.Error = state.P2Evaled, num, "", ""
 		}); err != nil {
 			return err
 		}

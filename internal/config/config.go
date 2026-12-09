@@ -10,11 +10,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
 	"github.com/dsk1ra/snipe-cli/internal/text"
 )
 
@@ -36,10 +37,21 @@ type Config struct {
 	// PinnedProjects ship whatever the posting scores them. A deliberate
 	// override of the relevance ranker, so it belongs in the user layer.
 	PinnedProjects []string
+	// PinnedBullets are kept, and printed first in their entry, whatever the
+	// posting scores them (cv.pinned_bullets, substrings of the bullet text).
+	PinnedBullets []string
+	// MaxBullets caps the bullets of any entry whose title contains the key
+	// (cv.max_bullets).
+	MaxBullets map[string]int
 	// Aliases are config/skills.yml's approved spellings of a cv.md skill item,
 	// keyed by the item lowercased. The tailored CV prints whichever spelling the
 	// posting uses. Nil when the file is absent.
 	Aliases map[string][]string
+	// Concepts are config/skills.yml's one-hop links from a word a posting uses
+	// for a practice ("NoSQL", "well-tested") to the cv.md skill items that are
+	// that practice. Unlike an alias, the concept never reaches the page: the
+	// items print in cv.md's spelling. Keyed as written. Nil when absent.
+	Concepts map[string][]string
 }
 
 // Goals are the targets the queue's side panel measures the day against.
@@ -87,26 +99,19 @@ func (s scalar) String() string { return string(s) }
 // Thresholds are the profile's own gates, overriding the built-in defaults.
 type Thresholds struct {
 	AutoPDFScore float64
-	// InferMinScore is the lowest Phase 2 score at which a posting's tool may be
-	// proposed as an inference about the CV (PRD-TAILORING-REWORK §1.1). The 4.0
-	// default is a guess; E7 tunes it.
-	InferMinScore float64
 }
-
-// DefaultInferMinScore is Thresholds.InferMinScore until profile.yml says
-// otherwise.
-const DefaultInferMinScore = 4.0
 
 type profileDoc struct {
 	TargetRoles struct {
 		Archetypes []archetype `yaml:"archetypes"`
 	} `yaml:"target_roles"`
 	AutoPDFScoreThreshold float64   `yaml:"auto_pdf_score_threshold"`
-	InferMinScore         float64   `yaml:"infer_min_score"`
 	Candidate             Candidate `yaml:"candidate"`
 	Goals                 Goals     `yaml:"goals"`
 	CV                    struct {
-		PinnedProjects []string `yaml:"pinned_projects"`
+		PinnedProjects []string       `yaml:"pinned_projects"`
+		PinnedBullets  []string       `yaml:"pinned_bullets"`
+		MaxBullets     map[string]int `yaml:"max_bullets"`
 	} `yaml:"cv"`
 }
 
@@ -137,6 +142,9 @@ func (a *archetype) UnmarshalYAML(b []byte) error {
 func Load(l paths.Layout) (*Config, error) {
 	raw, err := os.ReadFile(l.CV())
 	if err != nil {
+		if _, old := os.Stat(filepath.Join(l.Home, "cv.md")); old == nil {
+			return nil, fmt.Errorf("cv.md now lives in config/: run snipe doctor for the moves")
+		}
 		return nil, fmt.Errorf("cv.md is required: %w", err)
 	}
 	if strings.TrimSpace(string(raw)) == "" {
@@ -150,7 +158,6 @@ func Load(l paths.Layout) (*Config, error) {
 	c.ProfileYML = readSafe(l.ProfileYML())
 	c.Comp = text.ParseCompTargets(c.ProfileYML)
 	c.Thresholds.AutoPDFScore = 3.0
-	c.Thresholds.InferMinScore = DefaultInferMinScore
 	c.Goals = DefaultGoals
 
 	var doc profileDoc
@@ -165,9 +172,6 @@ func Load(l paths.Layout) (*Config, error) {
 		if doc.AutoPDFScoreThreshold > 0 {
 			c.Thresholds.AutoPDFScore = doc.AutoPDFScoreThreshold
 		}
-		if doc.InferMinScore > 0 {
-			c.Thresholds.InferMinScore = doc.InferMinScore
-		}
 		// Per field, so a profile that sets one goal does not zero the other
 		// two back to nothing.
 		if doc.Goals.DailyScans > 0 {
@@ -181,10 +185,13 @@ func Load(l paths.Layout) (*Config, error) {
 		}
 		c.Candidate = doc.Candidate
 		c.PinnedProjects = doc.CV.PinnedProjects
+		c.PinnedBullets = doc.CV.PinnedBullets
+		c.MaxBullets = doc.CV.MaxBullets
 	}
 
 	var skills struct {
-		Aliases map[string][]string `yaml:"aliases"`
+		Aliases  map[string][]string `yaml:"aliases"`
+		Concepts map[string][]string `yaml:"concepts"`
 	}
 	if b, err := os.ReadFile(l.SkillsYML()); err == nil {
 		// Unlike profile.yml a broken skills.yml is reported, not ignored: the
@@ -200,6 +207,7 @@ func Load(l paths.Layout) (*Config, error) {
 			key := strings.ToLower(strings.TrimSpace(item))
 			c.Aliases[key] = append(c.Aliases[key], forms...)
 		}
+		c.Concepts = skills.Concepts
 	}
 	return c, nil
 }

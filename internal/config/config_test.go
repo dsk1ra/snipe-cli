@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dsk1ra/snipe-cli/internal/paths"
+	"github.com/dsk1ra/snipe-cli/internal/config/paths"
 )
 
 // Goals come out of profile.yml, and an unset one keeps its default rather than
@@ -23,7 +23,7 @@ func TestGoalsFallBackPerField(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("cv.md", "# CV\n\nSome experience.\n")
+	write("config/cv.md", "# CV\n\nSome experience.\n")
 	write("config/profile.yml", "goals:\n  daily_scans: 15\n")
 
 	c, err := Load(paths.Layout{Home: dir, Code: dir})
@@ -54,9 +54,10 @@ func TestGoalsFallBackPerField(t *testing.T) {
 func TestCVRawIsCvMdAlone(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"cv.md":             "# CV\n\nSome experience.\n",
-		"article-digest.md": "- a retrieval-only fact that must never be rendered on a CV\n",
+		"config/cv.md":             "# CV\n\nSome experience.\n",
+		"config/article-digest.md": "- a retrieval-only fact that must never be rendered on a CV\n",
 	} {
+		os.MkdirAll(filepath.Join(dir, "config"), 0o755)
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -78,7 +79,7 @@ func TestCVRawIsCvMdAlone(t *testing.T) {
 func TestNorthStarFollowsFitTier(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"cv.md": "# CV\n",
+		"config/cv.md": "# CV\n",
 		"config/profile.yml": `target_roles:
   archetypes:
     - name: "Backend"
@@ -112,36 +113,5 @@ func TestNorthStarFollowsFitTier(t *testing.T) {
 	}
 	if got := (&Config{}).NorthStar("Backend"); got != 3 {
 		t.Errorf("with no archetype list NorthStar = %d, want neutral 3", got)
-	}
-}
-
-// infer_min_score gates which postings may propose inferences about the CV, so
-// a profile without it must get the PRD's 4.0 and not a zero that proposes on
-// every offer.
-func TestInferMinScore(t *testing.T) {
-	for name, tc := range map[string]struct {
-		yml  string
-		want float64
-	}{
-		"absent": {"goals:\n  daily_scans: 15\n", DefaultInferMinScore},
-		"set":    {"infer_min_score: 4.5\n", 4.5},
-		"zero":   {"infer_min_score: 0\n", DefaultInferMinScore},
-	} {
-		dir := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(dir, "config"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		for f, body := range map[string]string{"cv.md": "# CV\n", "config/profile.yml": tc.yml} {
-			if err := os.WriteFile(filepath.Join(dir, f), []byte(body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		c, err := Load(paths.Layout{Home: dir, Code: dir})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c.Thresholds.InferMinScore != tc.want {
-			t.Errorf("%s: InferMinScore = %v, want %v", name, c.Thresholds.InferMinScore, tc.want)
-		}
 	}
 }
