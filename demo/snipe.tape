@@ -14,6 +14,9 @@
 # The sleeps are counted against the phase durations at the top of
 # demo/sandbox/sim.go: p1 is 2.8 s, p2 5.4 s, p3 4.1 s. Change one and the other
 # needs a look.
+#
+# The queue the session starts on (seed.go's todayRows), cursor on the last:
+#   Northwind ✓ · Kestrel ✓> · Lumen P2 2.9 · Ironbark ? · Orbital ✗ · Bluefin ✓
 
 Output demo/.sandbox/raw-demo.mp4
 
@@ -30,228 +33,213 @@ Set TypingSpeed 60ms
 Set WindowBar Colorful
 Set WindowBarSize 36
 
+# The fixture's cv.md goes, so the binary takes the first-run path cmdTUI takes.
 Hide
-Type "cd demo/.sandbox && export PATH=$PWD/bin:$PATH && clear" Enter
+Type "cd demo/.sandbox && export PATH=$PWD/bin:$PATH && rm config/cv.md && clear" Enter
 Type "snipe" Enter
-Sleep 4s
+Sleep 3s
 Show
 
-# ── the board ────────────────────────────────────────────────────────────────
-#> Everything the pipeline knows, read off disk once a second
+# ── first run ────────────────────────────────────────────────────────────────
+#> No cv.md yet, so the first run asks who the CV is for
 Sleep 3500ms
-#> Left: the day's goals, over the pipeline's lifetime counters
-Sleep 4s
-#> Right: every offer, newest at the bottom, grouped by the day it arrived
-Sleep 4s
-#> ✓ done · ? gated · ✗ failed · ! stopped half way — and it spins while it runs
-Sleep 4500ms
+Type "Alex"
+Enter
+Type "Candidate"
+Enter
+Type "+44 7700 900123"
+Enter
+#> The name and contacts become the header of cv.md and the name of every PDF
+Type "alex.candidate@example.com"
+Enter
+Type "linkedin.com/in/alexcandidate"
+Sleep 3s
+#> Experience, projects and skills are yours to write into cv.md
+Sleep 3s
+Enter
+Sleep 1500ms
 
-# ── the scanner, from the command palette ────────────────────────────────────
-#> / is the CLI, without leaving the TUI
+# ── the queue ────────────────────────────────────────────────────────────────
+#> From here on it is a year of invented history: every offer, one line each
+Sleep 4s
+#> Grouped by the day it arrived, newest at the bottom, where the cursor starts
+Sleep 4s
+#> A bare score made a CV. P2 2.9 was evaluated and fell under the CV bar
+Sleep 4500ms
+#> ? stopped at the Phase 1 gate · ✗ failed · > applied
+Sleep 4500ms
+#> tab cycles the filters. Best is the last 48 hours at 4.0 or more
+Tab
+Sleep 3s
+#> Attention is what is stuck: failed, gated, or left half way
+Tab
+Sleep 3s
+#> esc goes back to everything
+Escape
+Sleep 2s
+
+# ── the palette ──────────────────────────────────────────────────────────────
+#> / runs the CLI's own commands without leaving the TUI
 Type "/"
-Sleep 1200ms
-Type "scan"
+Sleep 1s
+Type "sc"
 Sleep 1500ms
-#> scan sweeps the job boards. No model, no tokens — a URL is enough
+#> scan sweeps the job boards. No model, no tokens
 Enter
 Sleep 4s
-#> Two new postings queued, and the whole of what it dropped to get there
+#> Two new postings queued, and what it dropped to get there
 Sleep 4s
 Escape
 Sleep 1500ms
-
-# ── the rows ─────────────────────────────────────────────────────────────────
-#> ↓ drops into the list, at the newest row
-Down
-Sleep 2500ms
-#> #597 and #598 are the scan's finds — queued, not yet scored
-Up
-Sleep 2500ms
-Up
-Sleep 1500ms
-#> v reads the report inside the tool. No editor, no browser
-Type "v"
-Sleep 4s
-Down
-Down
-Down
+#> They wait at the bottom with only an id until a run scores them
 Sleep 3500ms
-Escape
-Sleep 1500ms
 
-#> A failed offer carries what to do next: see error · retry · debug
-Up
-Sleep 3s
-#> → walks the row's own actions. Enter fires the focused one
-Right
-Sleep 1200ms
+# ── a failed row ─────────────────────────────────────────────────────────────
+#> f finds a row by the letters of its name
+Type "f"
+Sleep 600ms
+Type "orb"
+Sleep 1500ms
+#> enter keeps the filter and gives the list back
 Enter
+Sleep 1500ms
+#> enter on a failed row reads its error in full
+Enter
+Sleep 4s
+#> The stage that failed, and what the model had written when it did
+Sleep 4s
+#> r retries it from scratch. d opens the input that phase read, to fix first
 Sleep 4500ms
-#> The stage that failed, and what it was holding when it did
-Sleep 3s
 Escape
-Sleep 1200ms
-#> retry re-runs the offer from scratch, overriding every phase guard
-Right
+Sleep 1s
+#> esc closes the reader, then clears the find. The cursor stays on the row
+Escape
 Sleep 3s
-#> debug opens the input that phase actually read, to fix and run again
-Right
-Sleep 3s
-Left
-Left
-Left
-Sleep 1200ms
 
 # ── the Phase 1 gate ─────────────────────────────────────────────────────────
-#> This one was gated: 1.9 from the 4B pre-screen, under the Phase 2 threshold
-Up
-Sleep 3500ms
-#> A gate is a question, not a verdict — y evaluates it anyway, n dismisses it
-Right
-Sleep 3s
+#> This one was gated: 1.9 from the 4B pre-screen, under the 2.5 bar
+Type "k"
+Sleep 4s
+#> The gate only saves a 30B call, so you can overrule it. y evaluates it anyway
 Type "y"
 Sleep 4s
-#> Phase 2 runs on the score it already had. Nothing is re-scored
-Sleep 5s
-#> 3.9 — the gate was wrong about this one, and it has a CV to show for it
+#> Phase 2 starts from the pre-score on disk. Nothing is re-scored
+Sleep 4500ms
+#> Then Phase 3 tailors the CV
+Sleep 3500ms
+#> 3.9 and a CV: the gate was wrong about this one
 Sleep 4s
 
-#> x retires a row you are not going to apply to
-Up
-Sleep 2500ms
+#> x marks a row you are not going to apply to
+Type "k"
+Sleep 2s
 Type "x"
-Sleep 2500ms
-#> P2 2.9 — evaluated, and deliberately no CV: under the Phase 3 threshold
 Sleep 3s
 
 # ── run the queue ────────────────────────────────────────────────────────────
-#> tab cycles the three groups: the inputs, ▶, and the list
-Tab
-Sleep 1500ms
-Tab
-Sleep 1500ms
-#> ▶ runs the queue: pre-score → full evaluation → a CV tailored to the posting
-Enter
-Sleep 5s
-#> The scan's first find has a name and a score now — the run gave it both
-Sleep 8s
-#> Each offer clears all three phases before the next one starts
-Sleep 5s
-#> #598 stopped at the gate on its own: 2.1 is under the Phase 2 threshold
+#> r runs the queue: pre-score, full evaluation, a CV tailored to the posting
+Type "jjjjj"
+Sleep 800ms
+Type "r"
 Sleep 4s
+#> A row spins while the run has it open
+Sleep 5s
+#> The scan's first find has a name and a score now
+Sleep 8s
+#> The second stopped at the gate on its own: 2.1 is under 2.5
+Sleep 5s
 
 # ── paste a job description ──────────────────────────────────────────────────
-#> Paste a job description straight into the box
-Tab
-Tab
-Sleep 1200ms
+# i first: VHS types a Paste key by key, with no paste markers, so the field
+# has to have the keyboard or the text is read as hotkeys. A real paste lands
+# in the composer from anywhere on the queue.
+#> Paste a job description into the line at the bottom
+Type "i"
+Sleep 600ms
 Copy "Senior Backend Engineer at Helix Systems — Remote (EU). We run the settlement platform behind 40M transactions a day. You will own services written in Go and Java, deployed to Kubernetes on AWS, and the event pipeline (Kafka) that feeds them. What we are looking for: 5+ years building distributed backend systems; strong Go or JVM; Postgres and schema design under load; gRPC and REST API design; Terraform, CI/CD, observability (Prometheus, OpenTelemetry). Nice to have: Rust, event sourcing, payments or clearing domain experience. We offer EUR 95,000-120,000 depending on level, equity, and a hardware budget."
 Paste
 Sleep 2500ms
-#> Enter steps on — the posting's URL is optional, and never fetched
+#> enter adds it to the queue. Adding never starts a run
 Enter
-Sleep 800ms
-Copy "https://careers.helix.example.com/jobs/senior-backend-engineer-8821"
-Paste
-Sleep 2000ms
-#> Enter again, then Enter on Add to queue — and it starts on its own
-Enter
-Sleep 1000ms
-Enter
-Sleep 5s
+Sleep 2500ms
+#> r does
+Type "r"
+Sleep 4500ms
 
 # ── pause and resume ─────────────────────────────────────────────────────────
-#> p drops the stage in flight. s is the other one: it lets the stage finish
-Escape
-Sleep 600ms
+#> p pauses now: the stage in flight is dropped, everything before it stays on disk
 Type "p"
-Sleep 4s
-#> One model call thrown away, not one phase — everything behind it is on disk
-Sleep 3s
-#> ▶ resumes at the dropped stage. Phase 1 is not run again
-Tab
-Tab
-Sleep 1200ms
-Enter
-Sleep 6s
-#> 5.0 — report written, one-page PDF in output/
-Sleep 6s
-
-#> a marks it applied — the tracker row and the follow-up clock follow
-Tab
-Sleep 1200ms
-Type "a"
+Sleep 5s
+#> s is the gentler stop: it lets the stage finish first
 Sleep 3500ms
+#> r resumes at the dropped stage. Phase 1 is not run again
+Type "r"
+Sleep 5s
+Sleep 4s
+#> 5.0, a report, and a one-page PDF in output/
+Sleep 4s
+
+#> a marks it applied. The tracker row and the follow-up clock follow
+Type "a"
+Sleep 4s
 
 # ── activity ─────────────────────────────────────────────────────────────────
-#> 2 — Activity: a year of scanning, one square a day
+#> 2, Activity: every scan, one square a day, gold on the busiest
 Type "2"
-Sleep 4s
-#> m — one month, day by day
-Type "m"
-Sleep 3s
-#> d — one day, hour by hour
-Type "d"
-Sleep 3s
-Type "y"
-Sleep 1500ms
-#> tab swaps the heatmap between scans and applications sent
+Sleep 4500ms
+#> tab swaps the grid to applications sent
 Tab
 Sleep 3500ms
 Tab
-Sleep 1500ms
-#> enter drops a cursor into the grid · ← → a week at a time, ↑ ↓ a day
-Enter
-Sleep 1500ms
-Left
 Sleep 1200ms
-Left
+#> < and > step through the years
+Type "<"
 Sleep 2500ms
-#> o opens that day in the queue — the rows behind the square
-Type "o"
+Type ">"
+Sleep 1500ms
+#> Today's goals and the lifetime counters sit under it
 Sleep 4s
 
 # ── follow-ups ───────────────────────────────────────────────────────────────
-#> 3 — Follow-ups: who is owed a nudge, worked out from the tracker
+#> 3, Follow-ups: who is owed a nudge, worked out from the tracker
 Type "3"
 Sleep 4s
-#> urgent · overdue · waiting · cold — from the cadence, not a reminder you set
-Down
-Sleep 3s
-#> o reads that application's report — the same pane, borrowed from any tab
-Type "o"
+#> urgent · overdue · waiting · cold, from the cadence in profile.yml
 Sleep 4s
+#> enter reads that application's report
+Type "j"
+Sleep 1200ms
+Enter
+Sleep 4500ms
 #> esc gives the board back, with the cursor where it was
 Escape
 Sleep 3s
-#> enter records the nudge in data/follow-ups.md, which resets its own clock
-Down
-Down
-Sleep 2500ms
-Enter
-Sleep 4s
-#> p advances the stage: applied → responded → interview → offer
-Down
+#> n records a nudge in data/follow-ups.md, which resets its clock
+Type "j"
 Sleep 1500ms
+Type "n"
+Sleep 4s
+#> p moves it on: applied → responded → interview → offer
 Type "p"
 Sleep 4s
-# r starts a 5 s grace timer, so u has to land inside it — keep this pair short
-#> r ends it as rejected — with five seconds to take it back
-Down
-Sleep 1500ms
+# r starts a 5 s grace timer, so u has to land inside it. Keep this pair short.
+#> r ends it as rejected, with five seconds to take it back
+Type "j"
+Sleep 1200ms
 Type "r"
-Sleep 3s
-#> u takes it back, inside the window
+Sleep 2500ms
+#> u takes it back
 Type "u"
-Sleep 4s
+Sleep 3500ms
 
 # ── the key reference ────────────────────────────────────────────────────────
-#> ? — every key the focused tab knows, from the bindings the footer renders
+#> ? lists every key the tab knows, from the bindings the footer draws
 Type "?"
 Sleep 5s
+# The next key closes the overlay and goes no further, so this one is spent.
 Escape
 Sleep 800ms
-#> Local models, local files. Nothing leaves the machine.
+#> Local models, local files. Your CV never leaves the machine
 Type "1"
 Sleep 5s
 # short tail: a half-drawn shell prompt is a poor last frame

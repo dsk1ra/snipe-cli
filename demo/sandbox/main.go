@@ -52,8 +52,15 @@ func main() {
 	var err error
 	switch cmd {
 	case "":
-		p := tea.NewProgram(tui.New(layout()))
-		_, err = p.Run()
+		// The same first-run check as cmd/snipe's cmdTUI: no cv.md, the form
+		// first. The walkthrough deletes the fixture's to show it.
+		l, ok := layout(), true
+		if _, statErr := os.Stat(l.CV()); os.IsNotExist(statErr) {
+			ok, err = tui.Onboard(l)
+		}
+		if err == nil && ok {
+			_, err = tea.NewProgram(tui.New(l)).Run()
+		}
 	case "seed":
 		err = seed(args)
 	case "run":

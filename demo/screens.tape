@@ -19,13 +19,30 @@ Set Theme "Catppuccin Mocha"
 Set WindowBar Colorful
 Set WindowBarSize 36
 
+# Without cv.md the binary starts on the first-run form, as cmdTUI does.
 Hide
-Type "cd demo/.sandbox && export PATH=$PWD/bin:$PATH && clear" Enter
+Type "cd demo/.sandbox && export PATH=$PWD/bin:$PATH && rm config/cv.md && clear" Enter
 Type "snipe" Enter
-Sleep 4s
+Sleep 3s
 Show
 
-# 1 · the queue, all offers. The cursor opens on the newest row.
+# 1 · the first-run form, filled in up to the last field
+Type "Alex"
+Enter
+Type "Candidate"
+Enter
+Type "+44 7700 900123"
+Enter
+Type "alex.candidate@example.com"
+Enter
+Type "linkedin.com/in/alexcandidate"
+Sleep 1s
+Screenshot demo/screens/onboard.png
+Sleep 500ms
+Enter
+Sleep 2s
+
+# 2 · the queue, all offers. The cursor opens on the newest row.
 Sleep 1s
 Screenshot demo/screens/queue.png
 Sleep 500ms
