@@ -159,6 +159,9 @@ func Onboard(l paths.Layout) (ok bool, err error) {
 // starting profile.yml from the example when there is none. An existing cv.md
 // is never overwritten.
 func WriteProfile(l paths.Layout, p Profile) error {
+	if err := os.MkdirAll(filepath.Dir(l.CV()), 0o755); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(l.CV(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err

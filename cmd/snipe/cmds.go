@@ -41,6 +41,10 @@ import (
 func cmdTUI() error {
 	l := layout()
 	// No cv.md is a fresh install: ask who the CV is for before anything else.
+	// One still at the root predates config/, and the form would start a second.
+	if _, err := os.Stat(filepath.Join(l.Home, "cv.md")); err == nil {
+		return errors.New("cv.md now lives in config/: run snipe doctor for the moves")
+	}
 	if _, err := os.Stat(l.CV()); errors.Is(err, os.ErrNotExist) {
 		ok, err := tui.Onboard(l)
 		if err != nil || !ok {
