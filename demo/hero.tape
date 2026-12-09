@@ -1,4 +1,4 @@
-# hero.tape — the ~35 s loop that goes at the top of the README.
+# hero.tape — the ~31 s loop that goes at the top of the README.
 #
 #   bash demo/record.sh hero
 #
@@ -59,7 +59,7 @@ Sleep 3500ms
 #> Who is owed a nudge, worked out from the tracker
 Type "3"
 Sleep 3500ms
-#> Local models, local files. Nothing leaves the machine.
+#> Local models, local files. Your CV never leaves the machine
 Type "1"
 Sleep 3s
 Type "q"
