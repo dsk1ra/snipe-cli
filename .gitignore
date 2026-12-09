@@ -18,9 +18,8 @@ output/*
 !output/.gitkeep
 
 # batch/ is the pipeline's working tree: state, caches, postings, scores,
-# evals, logs, benchmarks and labels. Its docs are the only files tracked in it.
+# evals, logs, benchmarks and labels. Nothing in it is tracked but the .gitkeeps.
 batch/*
-!batch/*.md
 !batch/logs/
 batch/logs/*
 !batch/logs/.gitkeep
