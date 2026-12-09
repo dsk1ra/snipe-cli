@@ -154,7 +154,6 @@ article-digest.md        →  Proof points for matching
 config/profile.yml       →  Candidate identity
 portals.yml              →  Scanner configuration
 data/registry.tsv        →  UK employers (250+ staff) and the ATS behind each careers page
-templates/states.yml     →  Canonical status values
 templates/cv-template.tex  → PDF generation template (Jake's Resume, pdflatex)
 ```
 

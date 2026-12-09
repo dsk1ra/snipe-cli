@@ -8,7 +8,6 @@ System-layer template files used by the binary and the modes. Put user customiza
 |------|---------|---------|
 | `cv-template.tex` | `internal/fill`, `internal/pdf` | LaTeX template (Jake's Resume) for ATS-optimized CV PDFs |
 | `portals.example.yml` | Onboarding | Example portal scanner configuration (copy to `portals.yml` to activate) |
-| `states.yml` | `internal/tracker` | Canonical application states and their aliases |
 
 ### cv-template.tex
 
@@ -45,9 +44,3 @@ replace (`strings.NewReplacer`) and will substitute into one.
 Pre-configured portal scanner with 45+ tracked companies and search queries. Contains title filters, company career page URLs, Greenhouse API endpoints, and WebSearch queries.
 
 **To activate:** Copy to project root as `portals.yml` and customize `title_filter.positive` keywords for your target roles. Add or remove companies as needed.
-
-### states.yml
-
-Defines the 8 canonical application states (`Evaluated`, `Applied`, `Responded`, `Interview`, `Offer`, `Rejected`, `Discarded`, `SKIP`) with aliases for common variants. `internal/tracker` validates statuses against this file.
-
-**Do not rename states**: the tracker depends on these exact IDs. You can add aliases if you encounter new variants that should map to an existing state.

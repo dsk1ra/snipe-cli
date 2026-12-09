@@ -314,7 +314,7 @@ layer — code, prompts, templates — is tracked:
   `batch/jds/` (full text of every JD fetched), `batch/scores/`, `batch/evals/`,
   `batch/errors/`, `batch/logs/`, and the run state under `batch/state/`
 - **Derived copies of your CV**, personal for the same reason `cv.md` is:
-  `batch/state/cv-bank.json` holds the source text of every bullet, while
+  `batch/state/cv-ledger.json` holds every fact it states, while
   `batch/cache/cv-index.json` and `batch/cache/cv-spike.json` hold its
   embeddings. The split is by what you lose if it is gone, which is what makes
   `rm -rf batch/cache` safe to type and `batch/state/` not

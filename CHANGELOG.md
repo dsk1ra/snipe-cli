@@ -363,6 +363,10 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   hourly day view, cell cursor and "open this day in the queue", `enter` as the
   follow-up key on the follow-ups tab (now `n`), and `s` and `p` as global keys
   (they work on the queue tab only).
+- `templates/states.yml`. Its README said `internal/tracker` validated statuses
+  against it, but nothing read the file. The canonical statuses and their
+  aliases are constants in `internal/tracker/tracker.go`, which
+  `docs/CUSTOMIZATION.md` now points to.
 
 ## [0.6.0] - 2026-08-26
 

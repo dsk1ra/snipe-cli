@@ -39,9 +39,44 @@ import (
 )
 
 func cmdTUI() error {
-	p := tea.NewProgram(tui.New(layout()))
+	l := layout()
+	// No cv.md is a fresh install: ask who the CV is for before anything else.
+	if _, err := os.Stat(l.CV()); errors.Is(err, os.ErrNotExist) {
+		ok, err := tui.Onboard(l)
+		if err != nil || !ok {
+			return err
+		}
+	}
+	p := tea.NewProgram(tui.New(l))
 	_, err := p.Run()
 	return err
+}
+
+// cmdOnboard shows the first-run form without a fresh install: it writes into a
+// temp home, prints the result and deletes it, so the real cv.md and profile.yml
+// are never touched.
+func cmdOnboard() error {
+	tmp, err := os.MkdirTemp("", "snipe-onboard-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	l := paths.Layout{Home: tmp, Code: layout().Code}
+	ok, err := tui.Onboard(l)
+	if err != nil || !ok {
+		return err
+	}
+	for _, f := range []string{l.CV(), l.ProfileYML()} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		// profile.yml is the whole example after the candidate block; that part
+		// is not the form's.
+		out, _, _ := strings.Cut(string(b), "\ntarget_roles:")
+		fmt.Printf("── %s ──\n%s\n\n", strings.TrimPrefix(f, tmp+"/"), strings.TrimSpace(out))
+	}
+	return nil
 }
 
 // parseRun reads `snipe run`'s flags.
