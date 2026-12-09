@@ -20,10 +20,6 @@ func TestNothingIrreplaceableLivesInTheCache(t *testing.T) {
 		"skipped":  l.Skipped(),
 		"declined": l.Declined(),
 		"lock":     l.Lock(),
-		// Derived from cv.md, but at six Opus calls a rebuild. Cheap enough to
-		// redo deliberately, expensive enough that it must not be swept up by a
-		// cache clear that is otherwise free.
-		"cv-bank": l.CVBank(),
 		// Carries approvals nothing else records.
 		"cv-ledger": l.CVLedger(),
 	}

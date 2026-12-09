@@ -1,94 +1,36 @@
-# Personal data (user fills these)
+# Personal data. Whole directories are ignored, so a new file in one of them
+# never shows up as untracked; only the examples and the empty-directory markers
+# are committed.
 cv.md
 cv.md.backup-*
+cv.pdf
 article-digest.md
-data/applications.md
-data/applications.db
-data/follow-ups.md
-data/pipeline.md
-data/scan-history.tsv
-# Rebuilt from public data by `snipe registry`; a crawl of thousands of sites.
-data/registry.tsv
-data/cache/
-reports/*.md
+portals.yml
+.env
+config/*
+!config/*.example.*
+!config/*.template.*
+data/*
+!data/.gitkeep
+reports/*
 !reports/.gitkeep
 output/*
 !output/.gitkeep
+
+# batch/ is the pipeline's working tree: state, caches, postings, scores,
+# evals, logs, benchmarks and labels. Its docs are the only files tracked in it.
+batch/*
+!batch/*.md
+!batch/logs/
 batch/logs/*
 !batch/logs/.gitkeep
-batch/local-state.tsv
-batch/local-runner.pid
-batch/snipe-queue.txt
-batch/batch-input.tsv
-batch/applied.tsv
-batch/skipped.tsv
-batch/p1-declined.tsv
-batch/tracker-additions/**/*.tsv
+!batch/tracker-additions/
+batch/tracker-additions/*
 !batch/tracker-additions/.gitkeep
 
-# Generated pipeline artifacts (dirs auto-created on each run)
-batch/jds/
-batch/scores/
-batch/evals/
-batch/errors/
-coverage/
-.nyc_output/
-batch/cv-index.json
-batch/jd-index.json
-batch/cv-spike.json
-
-
-# User config and customization (never auto-updated; *.template.md / *.example.yml stay tracked)
-config/profile.yml
-config/profile.md
-config/skills.yml
-portals.yml
-
-# Personal model-prompt overrides (real metrics; shipped *.md is the generic placeholder)
+# Personal prompt overrides (real metrics; the shipped prompt is the placeholder).
+prompts/*.local.md
 batch/*.local.md
-
-# Benchmark runs, gold sheets and labels (personal CV/JD evaluation data)
-batch/bench/
-batch/labels.tsv
-batch/labels/
-batch/labels.xlsx
-
-# Secrets (never commit — use .env.example as template)
-.env
-
-# Report-number reservation sentinels (ephemeral, created by reserve-report-num.mjs)
-reports/*-RESERVED.md
-
-# Backup files (normalize-statuses.mjs, dedup-tracker.mjs, manual *.bak snapshots)
-*.bak
-*.bak-*
-# nano's emergency save on a crashed edit of an unnamed buffer
-nano.*.save
-
-# OS
-.DS_Store
-*.mov
-*.mp4
-
-# CLI-specific local config
-.claude/settings.local.json
-.claude/memory/
-# Agent briefing for this checkout. Local, not part of the project.
-/CLAUDE.md
-
-# Playwright MCP server run artifacts (ephemeral, machine-local — never commit)
-.playwright-mcp/
-
-# Planning (local scratchpad)
-plan/
-
-# Generated CV artefacts and the PII-bearing gold-set fixtures — local only.
-# Regenerate: goldset.mjs sheet / export-shots (see batch/bench/README.md)
-cv.pdf
-batch/judge-shots.json
-batch/timings.tsv
-# Every cv.md bullet's source text, employers and dates — cv.md by another name.
-batch/cv-bank.json
 
 # Demo. The recording rig is source and is committed: the vhs tapes, the sandbox
 # generator, the caption tool. Without them the committed mp4 and gif are
@@ -101,25 +43,26 @@ demo/.sandbox/
 demo/.sandbox.bin
 demo/snipe-demo.gif
 demo/snipe-hero.mp4
+*.mov
+*.mp4
 
-# ── Go port ──────────────────────────────────────────────────────────────────
-# The Go binary builds to ./snipe, beside prompts/ and templates/: it takes its
-# code root from its own folder, so that is where it finds them from any
-# working directory. bin/ is where it lived while the Node script held the name.
+# Binaries. snipe builds to ./snipe, beside prompts/ and templates/: it takes
+# its code root from its own folder, so that is where it finds them from any
+# working directory.
 /snipe
-/bin/
 /gate
 /sandbox
+/bin/
 
-# Go's data root writes three directories the Node layout has no name for.
-batch/state/
-batch/cache/
-batch/work/
+# Local only: the agent briefing for this checkout, editor settings, scratch.
+/CLAUDE.md
+.claude/settings.local.json
+.claude/memory/
+.playwright-mcp/
+plan/
 
-# Personal model-prompt overrides, Go side. Mirrors batch/*.local.md above.
-prompts/*.local.md
-
-# A full working copy of this repo, kept locally as a snapshot. Everything in it
-# is recoverable from history or a tag, and committing it would duplicate the
-# tree at 7MB.
-base/
+# Backups and editor leftovers.
+*.bak
+*.bak-*
+nano.*.save
+.DS_Store

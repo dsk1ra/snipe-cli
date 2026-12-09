@@ -46,8 +46,8 @@ Requires TeX Live (`titlesec`, `enumitem`, `tabularx`, `marvosym`, `fancyhdr`,
 was the least ATS-safe thing in the old template.
 
 
-## States (templates/states.yml)
+## States
 
-The canonical states rarely need changing. If you add new states, update:
-1. `templates/states.yml`
-2. `internal/tracker` (alias mappings, applied by `snipe tracker fix`)
+The canonical states and their aliases are the constants and the `aliases` map
+at the top of `internal/tracker/tracker.go`. `snipe tracker fix` rewrites any
+alias in `data/applications.md` to its canonical state.
