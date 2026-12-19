@@ -71,6 +71,7 @@ columns, and the note is dropped before the label falls under 30.
 | `enter` | opens the CV folder; on a failed row, the error in the reader; on a gated row, says what `y` and `n` do |
 | `o` | opens the posting in the browser (a row filed from pasted text has no link) |
 | `t` | the tailored text |
+| `c` | the cover letter |
 | `v` | the skills alias review |
 | `a` | toggles applied |
 | `x` | toggles skipped |
@@ -178,6 +179,26 @@ not grow by more than an eighth; a skill must be a spelling the posting itself
 uses. The model's habit is to append an outcome the CV never states, so most
 proposals are dropped, and an empty list is a normal answer. A fresh `snipe run`
 for the offer deletes the file, because the text it was about is gone.
+
+## Cover letter
+
+`c` on any row with a posting opens its letter, whatever the pipeline made of the
+offer. Before the first one the screen is empty.
+
+- `g` writes one (`snipe cover <id>`), and the step it is on shows at the top. `b`
+  switches between the local model and Claude, `w` turns the web research on or
+  off; both start from `cover_letter` in `profile.yml` and last until the screen
+  closes.
+- `e` opens the `.md` in `$VISUAL` or `$EDITOR`, `r` typesets it again. The PDF is
+  always made from the `.md`, so what you edited is what gets sent.
+- `y` copies the text, for forms that want it pasted. `o` opens the PDF.
+- Below the letter: the company statement it opens on with the page it came from,
+  sentences that were cut because no source had them, and whatever the checks
+  could not settle.
+- `esc`, `q` or `c` closes the screen. A letter being written carries on and says when
+  it is ready. Quitting snipe stops it.
+
+Writing a second letter renames the first with its date. Nothing is overwritten.
 
 ## Skills review
 

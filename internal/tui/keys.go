@@ -82,6 +82,7 @@ type queueKeys struct {
 	Open       key.Binding
 	Skills     key.Binding
 	Tailor     key.Binding
+	Letter     key.Binding
 	Ledger     key.Binding
 	Applied    key.Binding
 	Skip       key.Binding
@@ -112,6 +113,7 @@ func newQueueKeys() queueKeys {
 		Open:       key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "posting")),
 		Skills:     key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "review skills")),
 		Tailor:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "tailor")),
+		Letter:     key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "cover letter")),
 		// g, not a shifted letter: Caps Lock folds an L into l (see asUS), and a
 		// terminal that drops the modifier sends a plain l too — both next tab.
 		// shift+l is what a terminal that reports keys without their text sends.

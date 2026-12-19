@@ -4,6 +4,30 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Added
+
+- `snipe cover <id>` writes a cover letter for any offer with a posting, and
+  `c` on a row opens it in the TUI. `--backend local` (the default) uses
+  `snipe-judge`; `--backend claude` uses the `claude` CLI and sends your CV to
+  Anthropic. The employer is looked up online first, through DuckDuckGo or Bing;
+  the steps that search are never shown the CV. `--no-web` skips that,
+  `--company` names an employer the posting hides, `--pdf` typesets an edited
+  letter again. A letter already there is renamed, never overwritten.
+- Every letter is checked in code before it is shown. A figure the sources do
+  not give for that piece of work, and a product or a name that is in none of
+  them, is sent back up to three times and then cut. What was cut is printed
+  under the letter.
+- `config/cover-letter.md`, optional: stories for letters to tell, and your CV's
+  lines in plain words, which letters use in place of the CV's. Local letters read
+  much less like a CV with them. `cover-letter.example.md` shows the shape.
+- `cover_letter` in profile.yml sets the backend, its model, web research and
+  the notice period.
+
+### Removed
+
+- `primary_domain` and `language_learning` from `profile.example.yml`'s
+  `cover_letter` block. Nothing read them.
+
 ## [0.7.0] - 2026-12-09
 
 snipe finds employers from public data, reranks CV bullets with a judge model of

@@ -43,6 +43,8 @@ type Config struct {
 	// MaxBullets caps the bullets of any entry whose title contains the key
 	// (cv.max_bullets).
 	MaxBullets map[string]int
+	// Cover is profile.yml's cover_letter block.
+	Cover Cover
 	// Aliases are config/skills.yml's approved spellings of a cv.md skill item,
 	// keyed by the item lowercased. The tailored CV prints whichever spelling the
 	// posting uses. Nil when the file is absent.
@@ -53,6 +55,29 @@ type Config struct {
 	// items print in cv.md's spelling. Keyed as written. Nil when absent.
 	Concepts map[string][]string
 }
+
+// Cover is how cover letters are written (profile.yml's cover_letter block).
+// Every field is optional and `snipe cover` has a flag for the ones that vary.
+type Cover struct {
+	Backend     string `yaml:"backend"`      // "local" (default) or "claude"
+	Model       string `yaml:"model"`        // the local writer; "" is the built-in choice
+	ClaudeModel string `yaml:"claude_model"` // "" is the CLI's default
+	Web         *bool  `yaml:"web"`          // research the company online; default true
+	// NoticeDays is nil when the profile does not say, and then the letter does
+	// not either. 0 is "can start immediately".
+	NoticeDays *int `yaml:"notice_period_days"`
+}
+
+// BackendOr is the configured backend, or def.
+func (c Cover) BackendOr(def string) string {
+	if c.Backend == "" {
+		return def
+	}
+	return c.Backend
+}
+
+// WebOn reports whether letters research the company online: yes unless told not to.
+func (c Cover) WebOn() bool { return c.Web == nil || *c.Web }
 
 // Goals are the targets the queue's side panel measures the day against.
 //
@@ -108,6 +133,7 @@ type profileDoc struct {
 	AutoPDFScoreThreshold float64   `yaml:"auto_pdf_score_threshold"`
 	Candidate             Candidate `yaml:"candidate"`
 	Goals                 Goals     `yaml:"goals"`
+	Cover                 Cover     `yaml:"cover_letter"`
 	CV                    struct {
 		PinnedProjects []string       `yaml:"pinned_projects"`
 		PinnedBullets  []string       `yaml:"pinned_bullets"`
@@ -184,6 +210,7 @@ func Load(l paths.Layout) (*Config, error) {
 			c.Goals.WeeklyApplied = doc.Goals.WeeklyApplied
 		}
 		c.Candidate = doc.Candidate
+		c.Cover = doc.Cover
 		c.PinnedProjects = doc.CV.PinnedProjects
 		c.PinnedBullets = doc.CV.PinnedBullets
 		c.MaxBullets = doc.CV.MaxBullets

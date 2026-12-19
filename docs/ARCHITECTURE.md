@@ -45,10 +45,10 @@ own layer or the ones above it in this table:
 | `internal/text` | `text` | CV and JD cleaning, and salary parsing |
 | `internal/config` | `config`, `paths` | the user layer (`cv.md`, `config/profile.*`) and every file path |
 | `internal/store` | `state`, `tracker` | per-offer progress and the application tracker |
-| `internal/llm` | `ollama`, `embed` | the Ollama client and the embedding index |
-| `internal/source` | `providers`, `scan`, `registry` | where postings come from: providers, the scanner, its company list |
+| `internal/llm` | `ollama`, `claude`, `embed` | the Ollama client, the `claude` CLI in print mode, and the embedding index |
+| `internal/source` | `providers`, `scan`, `registry`, `web` | where postings come from: providers, the scanner, its company list; and the search and page reader cover letters use |
 | `internal/cv` | `rank`, `fill`, `pdf`, `guards`, `ledger`, `suggest` | ranking, filling, checking and compiling the CV; the fact ledger; reword suggestions |
-| `internal/pipeline` | `run`, `phase1`, `phase2`, `phase3`, `extract`, `caps`, `aliases` | the three phases, the runner, the posting-fact caps and skill aliases |
+| `internal/pipeline` | `run`, `phase1`, `phase2`, `phase3`, `extract`, `caps`, `aliases`, `cover` | the three phases, the runner, the posting-fact caps, skill aliases, and the cover letter written on demand |
 | `internal/tui` | `tui` | the terminal UI |
 
 Every path lives in `internal/config/paths` and nothing else joins one. The data root
@@ -95,6 +95,7 @@ against a run made before the pin existed.
   ├─ snipe scan              portals.yml + data/registry.tsv → internal/source/providers → the queue
   ├─ snipe registry          pay gap data → careers-page crawl → data/registry.tsv
   ├─ snipe add               one pasted JD, queued or run
+  ├─ snipe cover             one offer's cover letter, outside the phases
   └─ snipe tracker fix       canonical statuses, one row per opening
 ```
 
@@ -128,6 +129,34 @@ of the three and `cv.md` is user data that is never committed.
 6. **Report**: Save as `reports/{num}-{company}-{date}.md`
 7. **PDF**: Generate ATS-optimised CV through `internal/cv/pdf`, compiling `templates/cv-template.tex`
 8. **Track**: Write TSV to `batch/tracker-additions/`, auto-merged
+
+## Cover letters
+
+`snipe cover <id>` runs outside the three phases and needs only the posting. It
+lives in `internal/pipeline/cover`:
+
+1. **Research**: name the employer from the posting and its link, search, choose
+   pages, copy sentences out of them. Code fetches the pages, and a sentence that is
+   not on its page word for word is dropped. These steps get the posting and the pages
+   and nothing about the applicant, because they are the ones that reach the internet.
+2. **Plan**: choose a company quote, a fact to open on, two points, a story, at most
+   one gap and a closing question. The facts are `cv.md`'s lines, or their plain-word
+   versions in `config/cover-letter.md`, and the schema only admits ids that exist.
+   Code drops a gap the CV has any word of.
+3. **Draft**: three letters from the plan alone, with one worked example for an
+   invented applicant. The model picks between the ones with the fewest faults.
+4. **Check**: `check.go` holds each sentence against the sources, then the model reads
+   each one against them again. What either finds goes back for revision, three times at
+   most, and a revision is kept only when it has fewer faults. A sentence that code can
+   show is false is then cut. One that only the model doubts is left in and listed.
+
+With `--backend claude` the research is one call with web tools and no CV, and the
+calls that see the CV have no tools. The model's second read in step 4 is skipped.
+
+The letter is a `.md` a person edits; the PDF is made from it through
+`templates/cover-letter.tex`. `cover-letter.json` beside it records the quotes, the
+facts used and what was cut. Measurements are in
+[`COVER-LETTER-EXPERIMENTS.md`](ledgers/COVER-LETTER-EXPERIMENTS.md).
 
 ## Batch Processing
 

@@ -161,7 +161,7 @@ func TestEveryRowKeyOnEveryKindOfRow(t *testing.T) {
 	rows := map[int]state.Row{1: doneRow(1), 2: gatedRow(2), 3: failedRow(3), 4: {ID: 4, P1Status: state.P1Unavailable}, 5: flightRow(5), 6: {ID: 6}}
 	q := newTestQueue(t, snap(rows, map[int]state.Offer{1: {ID: 1, URL: "https://example.test/a"}}))
 	for i := range q.visible {
-		for _, k := range []string{"enter", "o", "t", "v", "a", "x", "y", "n", "r", "g"} {
+		for _, k := range []string{"enter", "o", "t", "c", "v", "a", "x", "y", "n", "r", "g"} {
 			q.cursor = i
 			q.detailOpen, q.review, q.tailor, q.ledger = false, nil, nil, nil
 			press(q, k)
