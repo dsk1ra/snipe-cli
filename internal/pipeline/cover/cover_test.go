@@ -29,7 +29,7 @@ const testCV = `**Sam Reed**
 - Co-developed the label printing service in Java with idempotency keys
 `
 
-const testJD = "Tidewell makes rota software for care homes. You will find out why a job is slow. Java, Golang, Kotlin, PostgreSQL environments and Datadog. Leeds."
+const testJD = "Tidewell makes rota software for care homes. You will find out why a job is slow. Java, Golang, Kotlin, PostgreSQL environments and Datadog. You will write ADRs. Leeds."
 
 func testSources() sources {
 	facts := []Fact{
@@ -37,7 +37,7 @@ func testSources() sources {
 		{ID: "F2", Where: "Developer at Harlow Freight", Text: "Co-developed the label printing service in Java with idempotency keys"},
 		{ID: "M1", Where: "Practical", Text: "Lives in Leeds; can start immediately"},
 	}
-	return newSources(testCV+"\nStored on S3\n", facts, testJD,
+	return newSources(testCV+"\nStored on S3\nSorted 1,250 parcels an hour\n", facts, testJD,
 		Research{Company: "Tidewell", Quotes: []Quote{{ID: "W1", Text: "Managers in 400 care homes open Tidewell before the handover."}}}, "Backend Developer")
 }
 
@@ -51,11 +51,13 @@ func TestCheck(t *testing.T) {
 		{"clean", "At Harlow the overnight import had grown to 40 minutes, so I batched the writes and it took 6.", "", false},
 		{"company figure", "Tidewell is opened by managers in 400 care homes.", "", false},
 		{"invented figure", "I cut the import by 85%.", "do not give for this", true},
+		{"long figure, no context", "It never fell under 1,250.", "", false},
 		{"changed figure", "At Harlow I cut the overnight parcel import from 40 minutes to 4.", "the figure 4,", true},
 		{"figure from elsewhere", "At Harlow I cut the overnight parcel import for 400 drivers.", "the figure 400,", true},
 		{"invented tool", "I rebuilt the import on Kafka.", "no source mentions", true},
 		{"tool of theirs claimed", "I monitored the import with Datadog.", "claims", true},
 		{"tool of theirs asked about", "I would like to hear how Datadog is set up.", "", false},
+		{"theirs in the singular", "I would like to hear who writes an ADR.", "", false},
 		{"tool of theirs admitted", "I have not used Datadog.", "admits a gap", false},
 		{"invented name", "I presented it to Contoso.", "no source mentions", true},
 		{"source number", "I batched the writes (F1).", "not text for a letter", true},
@@ -316,5 +318,22 @@ func TestSaveKeepsTheLastLetter(t *testing.T) {
 		if !strings.Contains(tex, want) {
 			t.Errorf("missing %q in:\n%s", want, tex)
 		}
+	}
+}
+
+// The second read's complaints come back as issues, except that something was
+// left out, and what it says about a wish or a question.
+func TestVerify(t *testing.T) {
+	l, cfg := home(t)
+	m := &fakeModel{json: map[string]string{"cover.verify": `{"sentences":[
+		{"claim":"applicant","n":1,"source":"F1","wrong":"Omits that it batched writes."},
+		{"claim":"applicant","n":2,"source":"F1","wrong":"The CV says 6 minutes."},
+		{"claim":"applicant","n":3,"source":"none","wrong":""},
+		{"claim":"neither","n":4,"source":"none","wrong":""}]}`}}
+	w := &Writer{L: l, Cfg: cfg, Backend: Local, Model: m}
+	got, err := w.verify(context.Background(), []string{"I cut the import. It takes a minute. I ran the warehouse. I would like to talk."},
+		Facts(cfg, Notes{}), Research{}, testSources(), map[string]string{})
+	if err != nil || len(got) != 2 || !strings.HasPrefix(got[0].Sentence, "It takes") || !strings.HasPrefix(got[1].Sentence, "I ran") {
+		t.Errorf("verify: %+v, %v", got, err)
 	}
 }

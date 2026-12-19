@@ -51,7 +51,7 @@ type retold struct {
 }
 
 // about reports whether the retelling is of this job or project. Its heading
-// may be part of the name: "MongoDB" for "Client project for MongoDB, Napier".
+// may be part of the name: "Harlow" for "Harlow Freight, Leeds".
 func (r retold) about(name string) bool {
 	return r.Name != "" && strings.Contains(loose(name), loose(r.Name))
 }

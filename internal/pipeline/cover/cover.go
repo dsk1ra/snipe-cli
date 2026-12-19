@@ -517,6 +517,10 @@ func (w *Writer) polish(ctx context.Context, ps []string, brief string, src sour
 	return ps, issues, nil
 }
 
+// omits is a complaint that a sentence does not say everything. The prompt says
+// that is not wrong, and the model reports it all the same.
+var omits = regexp.MustCompile(`(?i)^(it |the sentence )?(omits|leaves out|does not (mention|include)|fails to mention)\b`)
+
 // verify is the second read: what each sentence claims against the whole CV and
 // every quote. It catches what code cannot, work moved to the wrong project or
 // a result nobody measured. Its word is not enough to cut a sentence, only to
@@ -574,6 +578,7 @@ func (w *Writer) verify(ctx context.Context, ps []string, facts []Fact, r Resear
 				continue
 			}
 			switch wrong := strings.TrimSpace(v.Wrong); {
+			case omits.MatchString(wrong):
 			case wrong != "" && !strings.EqualFold(wrong, "none"):
 				verdicts[todo[v.N-1]] = "says something the sources do not: " + strings.TrimSuffix(wrong, ".")
 			case strings.EqualFold(strings.TrimSpace(v.Source), "none"):

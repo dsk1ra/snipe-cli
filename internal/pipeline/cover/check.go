@@ -106,6 +106,7 @@ const (
 // check is every fault code can find in a letter's paragraphs.
 func check(paragraphs []string, s sources) []Issue {
 	var out []Issue
+	figures := figuresIn(s.applicant)
 	lines := strings.Split(s.applicant+"\n"+s.company, "\n")
 	for _, ln := range strings.Split(s.posting, "\n") {
 		lines = append(lines, split(ln)...) // a posting can be one long line
@@ -129,7 +130,10 @@ func check(paragraphs []string, s sources) []Issue {
 			}
 			for _, n := range figuresIn(sent) {
 				nums = append(nums, n)
-				if !backed(n, p, lines) {
+				// Three digits are not shared by accident, so 99.97 needs no more
+				// than to be the applicant's. Cutting a true sentence costs too.
+				long := len(strings.ReplaceAll(n, ".", "")) >= 3 && slices.Contains(figures, n)
+				if !long && !backed(n, p, lines) {
 					bad(true, "gives the figure %s, which the sources do not give for this", n)
 				}
 			}
@@ -151,10 +155,10 @@ func check(paragraphs []string, s sources) []Issue {
 				w := sent[loc[0]:loc[1]]
 				low := strings.ToLower(w)
 				switch {
-				case i == 0 && loc[0] == 0, commonNames[low], own[low]:
-				case !known[low]:
+				case i == 0 && loc[0] == 0, commonNames[low], either(own, low):
+				case !either(known, low):
 					bad(true, "names %q, which no source mentions", w)
-				case mine.MatchString(sent) && !negated.MatchString(sent) && !theirs[low]:
+				case mine.MatchString(sent) && !negated.MatchString(sent) && !either(theirs, low):
 					// The guards' product list is short, and the claim most
 					// worth catching is one the posting put in the model's mind.
 					bad(true, "claims %s, which the posting asks for and the applicant's facts do not have", w)
@@ -280,6 +284,12 @@ func stems(s string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// either reports whether a set has a word in the singular or the plural: a
+// letter asks about an ADR where the posting writes ADRs.
+func either(set map[string]bool, w string) bool {
+	return set[w] || set[w+"s"] || set[strings.TrimSuffix(w, "s")]
 }
 
 func wordSet(s string) map[string]bool {
