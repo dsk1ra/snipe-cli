@@ -124,6 +124,9 @@ func (w *Writer) Write(ctx context.Context, in Input, cached *Research) (*Letter
 	start := w.now()
 	notes := LoadNotes(w.L)
 	facts := Facts(w.Cfg, notes)
+	if w.Backend == Local && len(notes.Plain) == 0 {
+		w.log("no plain words in config/cover-letter.md, so this will sound like the CV; config/cover-letter.example.md shows how")
+	}
 	for _, p := range notes.Plain {
 		if !slices.ContainsFunc(facts, func(f Fact) bool { return p.about(f.Where) }) {
 			w.log("cover-letter.md: no job or project in cv.md is called %q, so its plain words go unused", p.Name)
