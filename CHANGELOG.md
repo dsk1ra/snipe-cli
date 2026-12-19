@@ -13,10 +13,10 @@ Notable changes to snipe, newest first. Format follows [Keep a Changelog](https:
   the steps that search are never shown the CV. `--no-web` skips that,
   `--company` names an employer the posting hides, `--pdf` typesets an edited
   letter again. A letter already there is renamed, never overwritten.
-- Every letter is checked in code before it is shown. A figure the sources do
-  not give for that piece of work, and a product or a name that is in none of
-  them, is sent back up to three times and then cut. What was cut is printed
-  under the letter.
+- Every letter is checked in code before it is shown. A figure, product or name
+  that is in none of the sources, or a short figure they give for something else,
+  is sent back up to three times and then cut. What was cut is printed under the
+  letter.
 - `config/cover-letter.md`, optional: stories for letters to tell, and your CV's
   lines in plain words, which letters use in place of the CV's. Local letters read
   much less like a CV with them. `cover-letter.example.md` shows the shape.

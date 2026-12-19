@@ -299,9 +299,9 @@ the page word for word is dropped. Then the model plans the letter from numbered
 facts in `cv.md` and `config/cover-letter.md`, writes three drafts, and the best
 one is checked:
 
-- a figure the sources do not give for that piece of work, or a product or name
-  in none of them, is sent back, and the sentence is cut if it survives three
-  revisions;
+- a figure, product or name that is in none of the sources, or a short figure they
+  give for something else, is sent back, and the sentence is cut if it survives
+  three revisions;
 - stock phrases, shared work told as your own and lines copied from the CV are
   sent back too;
 - the model reads every sentence against the sources once more.
