@@ -23,10 +23,12 @@ ported component by component, each one checked against the original over a
 corpus of real postings before the original was removed.
 
 Every model call goes to a local [Ollama](https://ollama.com). Your CV, your
-applications and your reports never leave the machine.
+applications and your reports never leave the machine. There is one exception,
+and you have to ask for it: a [cover letter](#cover-letters) written with
+`--backend claude`.
 
-snipe writes the report and the CV. It never sends an application; that part
-stays yours.
+snipe writes the report, the CV and, when you ask, a cover letter. It never sends
+an application; that part stays yours.
 
 ![snipe TUI — paste a posting, run it, mark it applied](demo/snipe-hero.gif)
 
@@ -227,6 +229,7 @@ brings the question back.
 | **Enter** | Queue: open the CV folder; on a failed row, its error; on a gated row, what y and n do |
 | **o** | Queue: open the posting. Follow-ups: open the report |
 | **t** · **v** · **g** | The tailored CV's text, with ATS rewordings to accept and a rebuild · the skills block and alias review · fact-ledger review |
+| **c** | The cover letter: write it with the local model or Claude, edit it, rebuild the PDF |
 | **a** | Toggle **applied `>`**; moves the tracker row Evaluated ⇄ Applied |
 | **x** | Toggle **skipped `-`** |
 | **y** · **n** | On a gated row: evaluate it anyway, or dismiss the gate |
@@ -261,6 +264,7 @@ You don't need the TUI. Every command works standalone:
 ./snipe status                       # what is running, and where
 ./snipe stop                         # stop after the current stage
 ./snipe pause                        # drop the stage in flight; resume reruns it
+./snipe cover <id>                   # write a cover letter for one offer
 ./snipe suggest <id>                 # ATS rewordings for a finished CV
 ./snipe rebuild <id>                 # render that PDF again with the ones you accepted
 ./snipe doctor                       # setup, state and tracker integrity
@@ -274,6 +278,49 @@ with a website, the ATS behind its careers page. Once it exists, `snipe scan`
 fetches every registry board a provider can read, alongside `portals.yml`'s.
 
 Run any subcommand with `-h` for its flags.
+
+### Cover letters
+
+`snipe cover <id>`, or **c** on a row in the TUI, writes a letter for one posting.
+It works on any offer with a job description, whether or not it scored well
+enough for a CV.
+
+```bash
+./snipe cover 742                          # local model
+./snipe cover 742 --backend claude         # the claude CLI, on your own account
+./snipe cover 742 --no-web                 # skip the company research
+./snipe cover 742 --company "Acme"         # when the posting hides the employer
+./snipe cover 742 --pdf                    # typeset the .md again after editing it
+```
+
+It first looks the employer up online: the local model chooses searches and pages,
+snipe fetches them, and the model copies sentences out. A sentence that is not on
+the page word for word is dropped. Then the model plans the letter from numbered
+facts in `cv.md` and `config/cover-letter.md`, writes three drafts, and the best
+one is checked:
+
+- a figure, product or name that is in none of the sources, or a short figure they
+  give for something else, is sent back, and the sentence is cut if it survives
+  three revisions;
+- stock phrases, shared work told as your own and lines copied from the CV are
+  sent back too;
+- the model reads every sentence against the sources once more.
+
+What was cut and what is still in doubt is printed under the letter, so read it
+before you send it. The text goes to `<Name>-Cover-Letter.md` beside the offer's
+CV, or to `output/cover-letters/<id>/` when it has none, and the PDF is made from
+that file.
+
+The steps that search the web are never shown your CV. Searches go to DuckDuckGo,
+or Bing when it refuses, and hold the employer's name and what the posting says.
+With `--backend claude` your CV's lines, `cover-letter.md` and the posting go to
+Anthropic under the account `claude` is signed in to.
+
+The local model copies the wording it is shown, so a letter written from `cv.md`
+alone sounds like a CV. What helps most is `config/cover-letter.md`: two or three
+stories, and your CV's lines said in plain words. `config/cover-letter.example.md`
+shows the shape. The backend, its model and the notice period are set in
+`profile.yml` under `cover_letter`.
 
 ### `snipe ledger`
 
@@ -349,7 +396,10 @@ layer — code, prompts, templates — is tracked:
 Outbound traffic goes to the job boards in `portals.yml`, Apify if you give it a
 key, the posting pages Phase 1 fetches, and, if you run `snipe registry`, the
 gender pay gap service, each employer's own site and the ATS boards found there.
-Your CV is never sent anywhere. Every model call goes to Ollama on localhost.
+`snipe cover` searches DuckDuckGo or Bing for the employer and reads the pages it
+picks, unless you pass `--no-web`. Every model call goes to Ollama on localhost
+except the ones you send to Claude with `snipe cover --backend claude`, which carry
+your CV. Nothing else sends it anywhere.
 
 ## License
 

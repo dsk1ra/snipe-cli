@@ -95,7 +95,15 @@ func (l Layout) Digest() string     { return filepath.Join(l.Home, "config", "ar
 func (l Layout) ProfileYML() string { return filepath.Join(l.Home, "config", "profile.yml") }
 func (l Layout) ProfileMD() string  { return filepath.Join(l.Home, "config", "profile.md") }
 func (l Layout) SkillsYML() string  { return filepath.Join(l.Home, "config", "skills.yml") }
-func (l Layout) Followups() string  { return filepath.Join(l.Data(), "follow-ups.md") }
+
+// CoverNotes is the user's own material for cover letters: stories to tell, and
+// the CV's lines in plain words.
+func (l Layout) CoverNotes() string { return filepath.Join(l.Home, "config", "cover-letter.md") }
+
+// CoverDir holds the letters of offers that have no CV folder of their own. One
+// level below output/, whose folders are looked up by their report number.
+func (l Layout) CoverDir() string  { return filepath.Join(l.Output(), "cover-letters") }
+func (l Layout) Followups() string { return filepath.Join(l.Data(), "follow-ups.md") }
 
 // ScanHistory is the scanner's long memory: every URL it has ever kept, which
 // outlives that URL's row in batch-input.tsv. It sits with the data, not the

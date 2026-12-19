@@ -31,6 +31,7 @@ const usage = `snipe — local job-search pipeline, fully offline against Ollama
   snipe add           add a pasted JD and run it
   snipe suggest <id>  ask for ATS rewordings of a finished CV's bullets and skills
   snipe rebuild <id>  render the PDF again with the rewordings you accepted
+  snipe cover <id>    write a cover letter, with a local model or --backend claude
   snipe stop          ask the active run to stop after its current stage
   snipe pause         drop the stage in flight; resume runs it again
   snipe status        what is running, and where it is
@@ -81,6 +82,8 @@ func dispatch() error {
 		return cmdTracker(args)
 	case "suggest", "rebuild":
 		return cmdTailor(cmd, args)
+	case "cover":
+		return cmdCover(args)
 	case "ledger":
 		return cmdLedger(args)
 	case "build":

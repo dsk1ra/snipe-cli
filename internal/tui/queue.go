@@ -45,7 +45,7 @@ func (q *queueTab) typing() bool {
 		return false
 	case q.ledger != nil:
 		return q.ledger.edit != nil
-	case q.tailor != nil, q.detailOpen:
+	case q.tailor != nil, q.letter != nil, q.detailOpen:
 		return false
 	}
 	return q.focus.typing()
@@ -132,6 +132,8 @@ type queueTab struct {
 	review *skillsReview
 	// tailor is the tailored-text screen, open over the list when non-nil.
 	tailor *tailorScreen
+	// letter is the cover-letter screen, open over the list when non-nil.
+	letter *letterScreen
 	// ledger is the fact-ledger review, open over the list when non-nil.
 	ledger *ledgerScreen
 
@@ -291,6 +293,30 @@ func (q *queueTab) Update(m tea.Msg) (bool, tea.Cmd) {
 		q.tailor = m.s
 		return true, nil
 
+	case letterMsg:
+		if m.err != nil {
+			return true, failf("%v", m.err)
+		}
+		q.letter = m.s
+		return true, nil
+
+	case letterStepMsg:
+		// Keep reading even with the screen closed, or the child blocks on a
+		// full pipe and never finishes the letter.
+		if q.letter == nil {
+			return true, m.next
+		}
+		return true, q.letter.step(m)
+
+	case letterDoneMsg:
+		if q.letter == nil || q.letter.id != m.id {
+			if m.err != nil {
+				return true, failf("#%d letter: %v", m.id, m.err)
+			}
+			return true, notef("%s", m.note)
+		}
+		return true, q.letter.done(m)
+
 	case ledgerMsg:
 		if m.err != nil {
 			return true, failf("%v", m.err)
@@ -413,6 +439,19 @@ func (q *queueTab) onKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		return true, q.tailor.key(k)
 	}
+	if q.letter != nil {
+		switch k.String() {
+		case "ctrl+c":
+			return false, nil
+		case "esc", "q", "c":
+			// c as well, like t on the tailored text: a key pressed twice must
+			// not start anything. A letter being written carries on, and says
+			// when it is ready.
+			q.letter = nil
+			return true, nil
+		}
+		return true, q.letter.key(k)
+	}
 	// The reader pane owns every key while it is open, bar the ones that close
 	// it. ctrl+c is the exception: a modal must never trap a quit.
 	if q.detailOpen {
@@ -510,6 +549,8 @@ func (q *queueTab) rowKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, openSkills(q.l, info)
 	case key.Matches(k, q.keys.Tailor):
 		return true, q.openTailor(info)
+	case key.Matches(k, q.keys.Letter):
+		return true, openLetter(q.l, q.cache, info)
 	case key.Matches(k, q.keys.Applied):
 		return true, q.markApplied(info)
 	case key.Matches(k, q.keys.Skip):
@@ -855,6 +896,8 @@ func (q *queueTab) ShortHelp() []key.Binding {
 		return q.review.help()
 	case q.tailor != nil:
 		return q.tailor.help()
+	case q.letter != nil:
+		return q.letter.help()
 	case q.ledger != nil:
 		return q.ledger.help()
 	case q.detailOpen:
@@ -885,9 +928,9 @@ func (q *queueTab) ShortHelp() []key.Binding {
 		case info.Kind == kindGated:
 			b = append(b, q.keys.Yes, q.keys.No, q.keys.Open)
 		case info.HasCV:
-			b = append(b, q.keys.Fire, q.keys.Tailor, q.keys.Open, q.keys.Applied, q.keys.Skip)
+			b = append(b, q.keys.Fire, q.keys.Tailor, q.keys.Letter, q.keys.Open, q.keys.Applied, q.keys.Skip)
 		default:
-			b = append(b, q.keys.Open, q.keys.Applied, q.keys.Skip)
+			b = append(b, q.keys.Letter, q.keys.Open, q.keys.Applied, q.keys.Skip)
 		}
 	}
 	b = append(b, q.keys.Filter, q.keys.Find)
@@ -900,7 +943,7 @@ func (q *queueTab) ShortHelp() []key.Binding {
 func (q *queueTab) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{q.keys.Up, q.keys.Down, q.keys.PageUp, q.keys.PageDown, q.keys.Filter, q.keys.FilterBack, q.keys.Find, q.keys.Out},
-		{q.keys.Fire, q.keys.Open, q.keys.Tailor, q.keys.Skills, q.keys.Applied, q.keys.Skip, q.keys.Yes, q.keys.No},
+		{q.keys.Fire, q.keys.Open, q.keys.Tailor, q.keys.Letter, q.keys.Skills, q.keys.Applied, q.keys.Skip, q.keys.Yes, q.keys.No},
 		{q.keys.Compose, q.keys.Run, q.keys.Stop, q.keys.Pause, q.keys.Slash, q.keys.Ledger},
 	}
 }
@@ -921,6 +964,9 @@ func (q *queueTab) View() string {
 	}
 	if q.tailor != nil {
 		return q.tailor.view(q.width, q.height)
+	}
+	if q.letter != nil {
+		return q.letter.view(q.width, q.height)
 	}
 	if q.ledger != nil {
 		return q.ledger.view(q.width, q.height)

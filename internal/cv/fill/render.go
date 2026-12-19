@@ -10,12 +10,12 @@ import (
 
 var nonDialRe = regexp.MustCompile(`[^\d+]`)
 
-// contact builds the header's run of `$|$`-separated \href calls.
+// Contact builds the header's run of `$|$`-separated \href calls.
 //
 // One token rather than ten, because every field is optional and threading that
 // through the template would need `\href{mailto:{{EMAIL}}}{\underline{{{EMAIL}}}}`
 // — four levels of brace that break the moment a field is blank.
-func contact(c config.Candidate) string {
+func Contact(c config.Candidate) string {
 	href := func(target, label string) string {
 		return `\href{` + EscapeURL(target) + `}{\underline{` + Escape(label) + `}}`
 	}
@@ -53,7 +53,7 @@ func Render(template string, cv CV, c Content, cand config.Candidate, opt Opts) 
 	return strings.NewReplacer(
 		"{{NAME}}", Escape(cand.FullName),
 		"{{TARGET_ROLE}}", targetRole,
-		"{{CONTACT}}", contact(cand),
+		"{{CONTACT}}", Contact(cand),
 		"{{SECTION_EXPERIENCE}}", "Experience",
 		"{{EXPERIENCE}}", exp,
 		"{{SECTION_PROJECTS}}", "Projects",

@@ -43,7 +43,7 @@ ollama create snipe-embed  -f prompts/Modelfile.snipe-embed
 |-------|------|------|
 | `snipe-screen` | Phase 1 cheap pre-score | Qwen3 4B q8_0 |
 | `snipe-eval` | Phase 2 deep evaluation | Qwen3 30B-A3B Q4_K_M |
-| `snipe-judge` | Phase 3 bullet rerank | Gemma 4 26B-A4B UD-Q4_K_M |
+| `snipe-judge` | Phase 3 bullet rerank, cover letters | Gemma 4 26B-A4B UD-Q4_K_M |
 | `snipe-embed` | Evidence match + bullet selection | Qwen3 Embedding 0.6B q8_0 |
 
 ## Personalize
@@ -55,6 +55,7 @@ copy it, then fill in your own details:
 |-----------|-----------|---------------|
 | `config/cv.md` | `config/cv.example.md` | your CV in markdown |
 | `config/article-digest.md` | `config/article-digest.example.md` | proof points the pipeline pulls from (optional) |
+| `config/cover-letter.md` | `config/cover-letter.example.md` | stories, and your CV lines in plain words, for cover letters (optional) |
 | `config/profile.yml` | `config/profile.example.yml` | name, target roles, comp targets, thresholds |
 | `config/profile.md` | `config/profile.template.md` | archetypes, narrative, location policy (read at runtime by the scorer and evaluator) |
 | `config/portals.yml` | `config/portals.example.yml` | companies for the zero-token scanner |
@@ -80,6 +81,7 @@ cp .env.example .env            # optional; only for Apify scans
 ./snipe                 # the TUI: paste a JD, run the queue, review
 ./snipe add              # add a pasted JD and run it
 ./snipe run --drain      # work through the queue
+./snipe cover <id>       # write a cover letter for one offer
 ./snipe build            # rebuild from this checkout, then open the TUI
 ```
 

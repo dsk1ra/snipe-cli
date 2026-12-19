@@ -35,6 +35,7 @@ file names and commands in them are the ones that ran at the time.
 | [`CV-ONE-PAGE-EXPERIMENTS.md`](ledgers/CV-ONE-PAGE-EXPERIMENTS.md) | the one-page push: what was run and what number decided it. §1 is the Phase 3 A/A noise floor |
 | [`PIPELINE-REVIEW.md`](ledgers/PIPELINE-REVIEW.md) | 2026-11: what each phase does and how long it takes, a baseline for every gate, and what each change measured |
 | [`SKILLS-BLOCK.md`](ledgers/SKILLS-BLOCK.md) | 2026-12-04: what to measure in the skills block, the variants tried against 50 labelled CVs, and the ranked block that shipped with `gate block` |
+| [`COVER-LETTER-EXPERIMENTS.md`](ledgers/COVER-LETTER-EXPERIMENTS.md) | 2026-12-19: which local model writes cover letters, what each version of the plan and prompts did to false claims, and what the code checks |
 | [`INFERENCE-EXPERIMENTS.md`](ledgers/INFERENCE-EXPERIMENTS.md) | 2026-12-04: llama.cpp and Ollama settings for `snipe-eval`, thermals, newer models on the quality gates, Gemma 4 as `snipe-judge`, and why Phase 2 schemas list their keys alphabetically |
 
 ## Archived plans

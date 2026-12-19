@@ -26,6 +26,7 @@ const (
 	ModelScreen = "snipe-screen" // Phase 1 pre-score, Qwen3 4B
 	ModelEval   = "snipe-eval"   // Phase 2 judgment, Qwen3 30B-A3B
 	ModelJudge  = "snipe-judge"  // Phase 3 bullet rerank, Gemma 4 26B-A4B
+	ModelCover  = "snipe-judge"  // cover letters, the same Gemma 4 26B-A4B
 	ModelEmbed  = "snipe-embed"  // Qwen3 Embedding 0.6B
 )
 
@@ -67,6 +68,9 @@ type Options struct {
 	NumCtx      int     `json:"num_ctx,omitempty"`
 	NumPredict  int     `json:"num_predict,omitempty"`
 	NumGPU      int     `json:"num_gpu,omitempty"`
+	// Seed tells the drafts of one cover letter apart, and repeats them on a
+	// rerun. Everything at temperature 0 leaves it unset.
+	Seed int `json:"seed,omitempty"`
 }
 
 // Message is one turn of a chat. Request.Messages carries a few-shot history.
@@ -197,6 +201,9 @@ func (c *Client) Text(ctx context.Context, req Request) (string, error) {
 	if req.System != "" {
 		msgs = []Message{{Role: "system", Content: req.System}, msgs[0]}
 	}
+	if len(req.Messages) > 0 {
+		msgs = req.Messages
+	}
 	var think *bool
 	if req.NoThink {
 		off := false
@@ -212,6 +219,7 @@ func (c *Client) Text(ctx context.Context, req Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	dumpRequest(req.Label, body)
 	if req.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, req.Timeout)

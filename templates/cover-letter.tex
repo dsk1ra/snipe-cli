@@ -1,0 +1,38 @@
+%% cover-letter.tex — the cover letter, under the same header as the CV
+%%
+%% Filled by internal/pipeline/cover from the letter's .md. Do not write a token
+%% name in these comments: the filler replaces every occurrence.
+
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[usenames,dvipsnames]{color}
+\usepackage[hidelinks,bookmarks=false]{hyperref}
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper,margin=1in,top=0.8in]{geometry}
+
+\pagestyle{empty}
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{9pt}
+\linespread{1.08}
+
+% Ensure that generated pdf is machine readable/ATS parsable
+\input{glyphtounicode}
+\pdfgentounicode=1
+
+\begin{document}
+
+\begin{center}
+    \textbf{\Huge \scshape {{NAME}}} \\ \vspace{3pt}
+    \footnotesize {{CONTACT}}
+\end{center}
+\vspace{-6pt}\hrule\vspace{10pt}
+
+{{DATE}}
+
+{{BODY}}
+
+\end{document}
